@@ -450,6 +450,7 @@ pub(crate) fn verify(image: &[u8], object: &Object) -> Result<(), String> {
             CallTarget::Foreign(_) => {
                 return Err("scoped foreign call requires an approved native profile".into());
             }
+            CallTarget::Adapter(_) => return Err("macOS adapter call in a Linux image".into()),
         };
         if Some(destination(image, text + site)?) != expected {
             return Err("changed amd64 call destination".into());

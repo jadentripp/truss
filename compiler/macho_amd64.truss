@@ -22,9 +22,11 @@ function darwin_amd64_host_site(words: &Slice<UnsignedWord>, at: UnsignedWord)
     let arguments = words[at + 2]
     let result = words[at + 3]
     let invalid = Amd64HostSite { slot: 0, flags: 0 }
-    if operation == 12 or operation == 26 {
+    if operation == 11 or operation == 12 or operation == 26 {
         if binding != 0 or arguments != 0 or result != 0 { return invalid }
-        let slot = if operation == 12 { DARWIN_AMD64_BYTE_WRITE } else { DARWIN_AMD64_BYTE_WRITE_ERROR }
+        let slot = if operation == 11 { DARWIN_AMD64_BYTE_READ }
+            else if operation == 12 { DARWIN_AMD64_BYTE_WRITE }
+            else { DARWIN_AMD64_BYTE_WRITE_ERROR }
         return Amd64HostSite { slot: slot, flags: AMD64_DARWIN_SITE }
     }
     if operation != 37 or result > 2 or arguments > 8 { return invalid }
@@ -47,6 +49,12 @@ function darwin_amd64_register(word: UnsignedWord) -> UnsignedWord {
 function amd64_emit_darwin_host(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,
     host: &Amd64HostSite, operation: UnsignedWord, arguments: UnsignedWord, result: UnsignedWord,
 ) -> UnsignedWord effects { write(code), read(out), write(out), read(host) } {
+    if operation == 11 {
+        let read_site = out.position
+        amd64_put(code, out, 5, 232)
+        amd64_push_results(code, out, 1)
+        return read_site
+    }
     if operation == 12 or operation == 26 {
         amd64_rsp_load(code, out, 7, 0)
         let byte_site = out.position

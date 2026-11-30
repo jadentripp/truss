@@ -60,8 +60,9 @@ function amd64_literal_operand(words: &Slice<UnsignedWord>, at: UnsignedWord, he
     }
 }
 
+// Record 11 reads a standard input byte. Only the macOS profile binds it.
 function amd64_host_record(operation: UnsignedWord) -> Bool {
-    operation == 37 or operation == 12 or operation == 26
+    operation == 37 or operation == 12 or operation == 26 or operation == 11
 }
 
 function amd64_host_descriptor_slot(words: &Slice<UnsignedWord>, at: UnsignedWord,

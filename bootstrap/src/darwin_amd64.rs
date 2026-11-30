@@ -20,7 +20,8 @@ pub(crate) struct Adapter {
     pub(crate) calls: &'static [(u32, &'static str)],
 }
 
-fn named(name: &str) -> Option<&'static Adapter> {
+/// An adapter by name, including the byte built-ins.
+pub(crate) fn named(name: &str) -> Option<&'static Adapter> {
     adapters::ADAPTERS
         .binary_search_by(|adapter| adapter.name.cmp(name))
         .ok()

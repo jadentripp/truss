@@ -2088,6 +2088,21 @@ impl Writer<'_> {
                 self.restore(0x5f); // rdi = source path
                 self.linked_call(CallTarget::Host(Syscall::RenamePath));
             }
+            (Callee::WriteByte | Callee::WriteErrorByte, [byte]) if self.linkage == Linkage::Darwin => {
+                // Buffered standard output and an unbuffered error byte, as
+                // on ARM64 macOS. The adapter traps when the stream fails.
+                self.scalar(byte, depth)?;
+                self.emit(&[0x48, 0x89, 0xc7]); // mov rdi, rax
+                self.linked_call(CallTarget::Adapter(if callee == Callee::WriteByte {
+                    "byte_write"
+                } else {
+                    "byte_write_error"
+                }));
+                self.emit(&[0x31, 0xc0]);
+            }
+            (Callee::ReadByte, []) if self.linkage == Linkage::Darwin => {
+                self.linked_call(CallTarget::Adapter("byte_read"));
+            }
             (Callee::WriteByte | Callee::WriteErrorByte, [byte]) => {
                 self.scalar(byte, depth)?;
                 self.emit(&[
@@ -2112,11 +2127,7 @@ impl Writer<'_> {
                     0,
                     0, // mov edi, descriptor
                 ]);
-                self.linked_call(if self.linkage == Linkage::Darwin {
-                    CallTarget::Foreign(Import::Write)
-                } else {
-                    CallTarget::Host(Syscall::Write)
-                });
+                self.linked_call(CallTarget::Host(Syscall::Write));
                 self.emit(&[0x48, 0x83, 0xc4, 16, 0x31, 0xc0]);
             }
             _ => return Err(format!("amd64 call {callee:?} is {SCOPE}")),

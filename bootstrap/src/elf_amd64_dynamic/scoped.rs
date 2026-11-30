@@ -137,6 +137,8 @@ impl Layout {
                 Destination::Got(index) => self.got_thunks[index],
                 Destination::Adapter(index) => self.adapters[index].unwrap(),
             },
+            // Planning admits only the Linux call targets above.
+            CallTarget::Adapter(_) => unreachable!("macOS adapter call in a Linux image"),
         }
     }
 }

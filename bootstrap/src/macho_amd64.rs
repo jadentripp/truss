@@ -81,7 +81,6 @@ fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
     patch(&mut text, ENTRY_CALL + 1..ENTRY_CALL + 5, program + code.entry)?;
 
     let mut adapters = BTreeMap::new();
-    let mut runtime = BTreeMap::new();
     let mut binds = Vec::new();
     let mut next = 0;
     for call in &code.calls {
@@ -102,32 +101,19 @@ fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
                     .ok_or("invalid amd64 local callee")?;
                 patch(&mut text, site..site + 4, program + offset)?;
             }
-            CallTarget::Foreign(import) => {
-                let adapter = darwin_amd64::adapter(import).ok_or_else(|| {
-                    format!("host import {} has no x86-64 macOS binding", import.name())
-                })?;
-                let start = match adapters.get(&import) {
-                    Some(&start) => start,
-                    None => {
-                        let start = text.len();
-                        text.extend_from_slice(adapter.code);
-                        for &(offset, symbol) in adapter.calls {
-                            binds.push(Bind {
-                                site: start + offset as usize,
-                                symbol,
-                            });
-                        }
-                        adapters.insert(import, start);
-                        start
-                    }
+            CallTarget::Foreign(_) | CallTarget::Host(_) | CallTarget::Adapter(_) => {
+                let adapter = match call.target {
+                    CallTarget::Foreign(import) => darwin_amd64::adapter(import).ok_or_else(|| {
+                        format!("host import {} has no x86-64 macOS binding", import.name())
+                    })?,
+                    CallTarget::Host(host) => darwin_amd64::runtime(host).ok_or_else(|| {
+                        format!("Linux host call {host:?} in an x86-64 macOS image")
+                    })?,
+                    CallTarget::Adapter(name) => darwin_amd64::named(name)
+                        .ok_or_else(|| format!("unknown x86-64 macOS adapter {name}"))?,
+                    _ => unreachable!(),
                 };
-                patch(&mut text, site..site + 4, start)?;
-            }
-            CallTarget::Host(host) => {
-                let adapter = darwin_amd64::runtime(host).ok_or_else(|| {
-                    format!("Linux host call {host:?} in an x86-64 macOS image")
-                })?;
-                let start = match runtime.get(&(host as usize)) {
+                let start = match adapters.get(adapter.name) {
                     Some(&start) => start,
                     None => {
                         let start = text.len();
@@ -138,7 +124,7 @@ fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
                                 symbol,
                             });
                         }
-                        runtime.insert(host as usize, start);
+                        adapters.insert(adapter.name, start);
                         start
                     }
                 };

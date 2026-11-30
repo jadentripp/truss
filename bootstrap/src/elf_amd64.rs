@@ -349,6 +349,8 @@ pub(crate) enum CallTarget {
     Host(Syscall),
     SqliteVersion,
     Foreign(Import),
+    /// A named x86-64 macOS adapter outside the host operation table.
+    Adapter(&'static str),
 }
 
 pub(crate) struct Object {
@@ -390,6 +392,7 @@ pub(crate) fn link(code: &Object) -> Result<Vec<u8>, String> {
             CallTarget::Foreign(_) => {
                 return Err("scoped foreign call requires an approved native profile".into());
             }
+            CallTarget::Adapter(_) => return Err("macOS adapter call in a Linux image".into()),
         }
     }
     let stack_setup = if [
@@ -473,6 +476,7 @@ pub(crate) fn link(code: &Object) -> Result<Vec<u8>, String> {
             CallTarget::Foreign(_) => {
                 return Err("scoped foreign call requires an approved native profile".into());
             }
+            CallTarget::Adapter(_) => return Err("macOS adapter call in a Linux image".into()),
         };
         let start = text + call.offset + 1;
         patch(&mut image, start..start + 4, address)?;
