@@ -141,8 +141,11 @@ def parse(data):
                     body[base + where:base + where + 4] = struct.pack("<i", distance)
                 else:
                     calls.append((base + where, symbol))
-        adapters.append((name[len(PREFIX):], bytes(body), sorted(calls)))
-    return adapters
+        operation = name[len(PREFIX):]
+        if operation.startswith("adapter_"):
+            operation = "truss_" + operation[len("adapter_"):]
+        adapters.append((operation, bytes(body), sorted(calls)))
+    return sorted(adapters)
 
 
 def branch(code, where):

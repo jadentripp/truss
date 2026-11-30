@@ -3,10 +3,15 @@
 // Host adapters for x86-64 macOS.
 //
 // Each function projects one audited Truss host operation onto libSystem. The
-// compilers call an adapter with the SysV convention: the flattened argument
-// words arrive in order, and a result of up to two words returns in RAX and
-// RDX. An adapter mirrors the ARM64 macOS adapter of the same operation, so a
-// Truss provider observes the same results on both Apple architectures.
+// compilers call an adapter with the SysV convention and the operation's
+// flattened Truss argument words in order: a scalar is one word and a slice
+// is its address followed by its extent. A result of up to two words returns
+// in RAX and RDX, and the caller normalizes a narrow result to its width.
+//
+// An adapter mirrors the ARM64 macOS lowering of the same operation,
+// including the argument checks that lowering emits inline. A Truss provider
+// therefore observes the same results and the same traps on both Apple
+// architectures.
 //
 // Adapters are position independent and self-contained. They hold no static
 // storage and reference no constants outside their own instructions, and the
@@ -28,7 +33,9 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <sys/ioctl.h>
+#include <sys/attr.h>
 #include <sys/mman.h>
+#include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -53,8 +60,107 @@ typedef struct {
     u64 second;
 } Pair;
 
+#define INLINE static inline __attribute__((always_inline))
+
+// A host ABI violation that the checked source cannot express traps.
+INLINE void require(i32 condition) {
+    if (!condition) __builtin_trap();
+}
+
+// A C string is a nonempty slice whose final byte is NUL.
+INLINE i32 terminated(const char *bytes, u64 extent) {
+    return extent != 0 && bytes[extent - 1] == 0;
+}
+
 // ---------------------------------------------------------------------------
 // Files
+
+ADAPTER(u64, read)(u32 descriptor, void *output, u64 extent) {
+    return (u64)read((i32)descriptor, output, extent);
+}
+
+ADAPTER(u64, write)(u32 descriptor, const void *bytes, u64 extent) {
+    return (u64)write((i32)descriptor, bytes, extent);
+}
+
+ADAPTER(u32, close)(u32 descriptor) { return (u32)close((i32)descriptor); }
+
+ADAPTER(u32, open)(const char *path, u64 extent, u32 flags, u16 mode) {
+    require(terminated(path, extent));
+    return (u32)open(path, (i32)flags, mode);
+}
+ADAPTER(u32, open_checked)(const char *path, u64 extent, u32 flags, u16 mode) {
+    if (!terminated(path, extent)) return FAILURE32;
+    return (u32)open(path, (i32)flags, mode);
+}
+
+ADAPTER(u32, mkstemp)(char *path, u64 extent) {
+    require(terminated(path, extent));
+    return (u32)mkstemp(path);
+}
+ADAPTER(u32, mkstemp_checked)(char *path, u64 extent) {
+    if (!terminated(path, extent)) return FAILURE32;
+    return (u32)mkstemp(path);
+}
+
+ADAPTER(u32, rename)(const char *source, u64 source_extent, const char *destination,
+                     u64 destination_extent) {
+    require(terminated(source, source_extent));
+    require(terminated(destination, destination_extent));
+    return (u32)rename(source, destination);
+}
+ADAPTER(u32, rename_checked)(const char *source, u64 source_extent, const char *destination,
+                             u64 destination_extent) {
+    if (!terminated(source, source_extent) || !terminated(destination, destination_extent)) {
+        return FAILURE32;
+    }
+    return (u32)rename(source, destination);
+}
+
+ADAPTER(u32, unlink)(const char *path, u64 extent) {
+    require(terminated(path, extent));
+    return (u32)unlink(path);
+}
+ADAPTER(u32, unlink_checked)(const char *path, u64 extent) {
+    if (!terminated(path, extent)) return FAILURE32;
+    return (u32)unlink(path);
+}
+
+ADAPTER(u32, mkdir)(const char *path, u64 extent, u16 mode) {
+    require(terminated(path, extent));
+    return (u32)mkdir(path, mode);
+}
+ADAPTER(u32, mkdir_checked)(const char *path, u64 extent, u16 mode) {
+    if (!terminated(path, extent)) return FAILURE32;
+    return (u32)mkdir(path, mode);
+}
+
+ADAPTER(u32, fchmod)(u32 descriptor, u16 mode) { return (u32)fchmod((i32)descriptor, mode); }
+
+ADAPTER(u64, file_read_at)(u32 descriptor, void *output, u64 extent, u64 offset) {
+    return (u64)pread((i32)descriptor, output, extent, (off_t)offset);
+}
+
+ADAPTER(u64, file_write_at)(u32 descriptor, const void *bytes, u64 extent, u64 offset) {
+    return (u64)pwrite((i32)descriptor, bytes, extent, (off_t)offset);
+}
+
+ADAPTER(u32, file_sync)(u32 descriptor) { return (u32)fsync((i32)descriptor); }
+
+ADAPTER(u32, file_resize)(u32 descriptor, u64 length) {
+    return (u32)ftruncate((i32)descriptor, (off_t)length);
+}
+
+// The attribute list is exactly one `struct attrlist` of six 32-bit words.
+ADAPTER(u32, getattrlistbulk)(u32 descriptor, void *attributes, u64 attribute_words, void *output,
+                              u64 extent, u64 options) {
+    require(attribute_words == 6);
+    return (u32)getattrlistbulk((i32)descriptor, attributes, output, extent, options);
+}
+
+ADAPTER(u32, getentropy)(void *output, u64 extent) { return (u32)getentropy(output, extent); }
+
+ADAPTER(u64, monotonic_clock)(u32 clock) { return clock_gettime_nsec_np((clockid_t)clock); }
 
 // errno, as the ARM64 adapter reads it through ___error.
 ADAPTER(u32, host_errno)(void) { return (u32)errno; }
@@ -102,7 +208,7 @@ ADAPTER(u64, process_copy_arg)(u64 index, u8 *output, u64 extent) {
 // Run a child to completion. `arguments` packs NUL-terminated strings that
 // follow argv[0], which is the checked path. Return the exit status, 128 plus
 // the terminating signal, or 256 when the child could not be run.
-ADAPTER(u32, process_run)(const char *path, const char *arguments, u64 extent) {
+INLINE u32 run(const char *path, const char *arguments, u64 extent) {
     u64 count = 1;
     for (u64 at = 0; at < extent;) {
         if (++count == 0) return 256;
@@ -136,6 +242,20 @@ ADAPTER(u32, process_run)(const char *path, const char *arguments, u64 extent) {
     }
 }
 
+ADAPTER(u32, process_run)(const char *path, u64 path_extent, const char *arguments, u64 extent) {
+    require(terminated(path, path_extent));
+    return run(path, arguments, extent);
+}
+ADAPTER(u32, process_run_checked)(const char *path, u64 path_extent, const char *arguments,
+                                  u64 extent) {
+    if (!terminated(path, path_extent)) return 256;
+    return run(path, arguments, extent);
+}
+
+ADAPTER(u32, process_fork)(void) { return (u32)fork(); }
+ADAPTER(u32, process_identity)(void) { return (u32)getpid(); }
+ADAPTER(u32, process_parent)(void) { return (u32)getppid(); }
+
 // The LC_UUID of the running executable. Return 1 after writing 16 bytes.
 ADAPTER(u64, process_image_uuid)(u8 *output, u64 extent) {
     if (extent < 16) return 0;
@@ -164,7 +284,7 @@ ADAPTER(u64, process_image_uuid)(u8 *output, u64 extent) {
 
 // Run a child with an explicit environment and wait for it. `arguments` and
 // `environment` pack NUL-terminated strings. The result follows process_run.
-static inline __attribute__((always_inline)) i32 unpack(const char **vector, u64 count, u64 limit,
+INLINE i32 unpack(const char **vector, u64 count, u64 limit,
                                                          const char *bytes, u64 extent) {
     for (u64 at = 0; at < extent;) {
         if (count >= limit) return -1;
@@ -375,6 +495,8 @@ ADAPTER(u32, store_unlink_at)(u32 directory, const char *path, u64 extent) {
     return (u32)unlinkat((i32)directory, path, 0);
 }
 
+ADAPTER(u32, store_effective_user)(void) { return (u32)geteuid(); }
+
 ADAPTER(u32, store_executable_path)(char *output, u64 extent) {
     if (extent < 1024) return FAILURE32;
     u32 size = 1024;
@@ -407,21 +529,45 @@ ADAPTER(u32, socket_poll)(u32 descriptor, u16 events, u32 milliseconds) {
 // ---------------------------------------------------------------------------
 // Sockets
 
+ADAPTER(u32, socket)(u32 domain, u32 type, u32 protocol) {
+    return (u32)socket((i32)domain, (i32)type, (i32)protocol);
+}
+
+ADAPTER(u32, listen)(u32 descriptor, u32 backlog) {
+    return (u32)listen((i32)descriptor, (i32)backlog);
+}
+
+// An address slice holds exactly one socket address of its family.
+#define ADDRESS_OPERATION(name, call, bytes)                                    \
+    ADAPTER(u32, name)(u32 descriptor, const void *address, u64 extent) {       \
+        require(extent == bytes);                                               \
+        return (u32)call((i32)descriptor, address, (socklen_t)extent);         \
+    }
+ADDRESS_OPERATION(bind_ipv4, bind, 16)
+ADDRESS_OPERATION(bind_ipv6, bind, 28)
+ADDRESS_OPERATION(bind_unix, bind, 106)
+ADDRESS_OPERATION(connect_ipv4, connect, 16)
+ADDRESS_OPERATION(connect_ipv6, connect, 28)
+ADDRESS_OPERATION(connect_unix, connect, 106)
+
 ADAPTER(u32, accept)(u32 descriptor) { return (u32)accept((i32)descriptor, 0, 0); }
 
-static inline __attribute__((always_inline)) u32 socket_name(u32 descriptor, u8 *output,
+INLINE u32 socket_name(u32 descriptor, u8 *output,
                                                              u64 extent) {
     socklen_t length = (socklen_t)extent;
     return (u32)getsockname((i32)descriptor, (struct sockaddr *)output, &length);
 }
 ADAPTER(u32, getsockname_ipv4)(u32 descriptor, u8 *output, u64 extent) {
+    require(extent == 16);
     return socket_name(descriptor, output, extent);
 }
 ADAPTER(u32, getsockname_ipv6)(u32 descriptor, u8 *output, u64 extent) {
+    require(extent == 28);
     return socket_name(descriptor, output, extent);
 }
 
 ADAPTER(u32, socket_pending_error)(u32 descriptor, u8 *output, u64 extent) {
+    require(extent == 4);
     socklen_t length = (socklen_t)extent;
     u32 status = (u32)getsockopt((i32)descriptor, SOL_SOCKET, SO_ERROR, output, &length);
     return length == 4 ? status : 1;
@@ -496,7 +642,7 @@ ADAPTER(u64, darwin_udp_recvmsg)(u32 descriptor, u8 *output, u64 extent, u8 *add
 
 // Resolve one address of the requested family. The name is a NUL-terminated
 // host name, and the output holds exactly the address bytes.
-static inline __attribute__((always_inline)) u32 resolve(const char *name, u64 extent, u8 *output,
+INLINE u32 resolve(const char *name, u64 extent, u8 *output,
                                                          u64 output_extent, i32 family,
                                                          u32 address_bytes, u32 start,
                                                          u32 copied) {
@@ -552,6 +698,9 @@ OSStatus SSLClose(Reference context);
 OSStatus SSLRead(Reference context, void *data, size_t length, size_t *processed);
 OSStatus SSLWrite(Reference context, const void *data, size_t length, size_t *processed);
 void *malloc(size_t size);
+void free(void *pointer);
+void CFRelease(Reference object);
+OSStatus SSLSetCertificate(Reference context, Reference certificates);
 
 #define SSL_WOULD_BLOCK (-9803)
 #define SSL_CLOSED_ABORT (-9806)
@@ -587,6 +736,14 @@ ADAPTER(Reference, sec_identity_find)(Reference keychain, Reference certificate)
     return SecIdentityCreateWithCertificate(keychain, certificate, &identity) == 0 ? identity : 0;
 }
 
+ADAPTER(void, cf_release)(Reference object) { CFRelease(object); }
+
+ADAPTER(u32, ssl_set_certificate)(Reference context, Reference certificates) {
+    return (u32)SSLSetCertificate(context, certificates);
+}
+
+ADAPTER(void, tls_socket_release)(void *socket) { free(socket); }
+
 ADAPTER(Reference, ssl_server_context)(void) { return SSLCreateContext(0, 0, 0); }
 
 ADAPTER(u32, ssl_minimum_tls12)(Reference context) {
@@ -599,7 +756,7 @@ ADAPTER(void *, tls_socket_allocate)(u32 descriptor) {
     return state;
 }
 
-static inline __attribute__((always_inline)) OSStatus transfer(TlsSocket *socket, void *data,
+INLINE OSStatus transfer(TlsSocket *socket, void *data,
                                                                size_t *length, u32 interest) {
     size_t requested = *length;
     if (requested == 0) {
@@ -686,7 +843,37 @@ const void *sqlite3_column_blob(void *statement, i32 column);
 i32 sqlite3_column_bytes(void *statement, i32 column);
 #define SQLITE_TRANSIENT ((void (*)(void *)) - 1)
 
-static inline __attribute__((always_inline)) void *opened(i32 status, void *database) {
+i32 sqlite3_step(void *statement);
+i32 sqlite3_bind_parameter_count(void *statement);
+i32 sqlite3_bind_null(void *statement, i32 index);
+i32 sqlite3_bind_int64(void *statement, i32 index, i64 value);
+i32 sqlite3_column_count(void *statement);
+i32 sqlite3_column_type(void *statement, i32 column);
+i64 sqlite3_column_int64(void *statement, i32 column);
+i32 sqlite3_get_autocommit(void *database);
+
+ADAPTER(u32, sqlite_finalize)(void *statement) { return (u32)sqlite3_finalize(statement); }
+ADAPTER(u32, sqlite_close)(void *database) { return (u32)sqlite3_close_v2(database); }
+ADAPTER(u32, sqlite_step)(void *statement) { return (u32)sqlite3_step(statement); }
+ADAPTER(u32, sqlite_parameter_count)(void *statement) {
+    return (u32)sqlite3_bind_parameter_count(statement);
+}
+ADAPTER(u32, sqlite_bind_null)(void *statement, u32 index) {
+    return (u32)sqlite3_bind_null(statement, (i32)index);
+}
+ADAPTER(u32, sqlite_bind_integer)(void *statement, u32 index, i64 value) {
+    return (u32)sqlite3_bind_int64(statement, (i32)index, value);
+}
+ADAPTER(u32, sqlite_column_count)(void *statement) { return (u32)sqlite3_column_count(statement); }
+ADAPTER(u32, sqlite_column_type)(void *statement, u32 column) {
+    return (u32)sqlite3_column_type(statement, (i32)column);
+}
+ADAPTER(i64, sqlite_column_integer)(void *statement, u32 column) {
+    return sqlite3_column_int64(statement, (i32)column);
+}
+ADAPTER(u32, sqlite_autocommit)(void *database) { return (u32)sqlite3_get_autocommit(database); }
+
+INLINE void *opened(i32 status, void *database) {
     if (status == 0) return database;
     if (database != 0) sqlite3_close_v2(database);
     return 0;
@@ -751,6 +938,47 @@ ADAPTER(u32, sqlite_column_byte)(void *statement, u32 column, u32 text, u32 inde
 }
 
 // ---------------------------------------------------------------------------
+// Managed TLS engine
+
+u64 truss_tls_engine_open(const u8 *configuration, u64 extent);
+u64 truss_tls_engine_call(u64 engine, u32 operation, u8 *bytes, u64 extent);
+void truss_tls_engine_close(u64 engine);
+
+// The engine library exports the operation names, so these adapters carry a
+// distinct prefix that the generator maps back to the operation.
+u64 truss_adapter_tls_engine_open(const u8 *configuration, u64 extent) {
+    return truss_tls_engine_open(configuration, extent);
+}
+u64 truss_adapter_tls_engine_call(u64 engine, u32 operation, u8 *bytes, u64 extent) {
+    return truss_tls_engine_call(engine, operation, bytes, extent);
+}
+void truss_adapter_tls_engine_close(u64 engine) { truss_tls_engine_close(engine); }
+
+// ---------------------------------------------------------------------------
+// Memory
+
+// A private, anonymous read/write mapping. Return its base and extent, or
+// zero in both when the request is empty, exceeds Int64.max, or the OS
+// declines it.
+INLINE Pair map(u64 extent) {
+    Pair region = {0, 0};
+    if (extent == 0 || extent > 0x7fffffffffffffffull) return region;
+    void *base = mmap(0, extent, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (base == MAP_FAILED) return region;
+    region.first = (u64)base;
+    region.second = extent;
+    return region;
+}
+
+// Releasing a live mapping must succeed. An empty owner has no mapping.
+INLINE void unmap(void *base, u64 extent) {
+    if (extent != 0 && munmap(base, extent) != 0) __builtin_trap();
+}
+
+ADAPTER(Pair, memory_map)(u64 extent) { return map(extent); }
+ADAPTER(void, memory_unmap)(void *base, u64 extent) { unmap(base, extent); }
+
+// ---------------------------------------------------------------------------
 // Runtime operations
 //
 // The amd64 lowering calls these with its private register convention, which
@@ -784,24 +1012,13 @@ ADAPTER(u32, sqlite_column_byte)(void *statement, u32 column, u32 text, u32 inde
 #define KEEP_RDX "pop %rdx\n"
 #define RESULT_RDX "add $8, %rsp\n"
 
-// RDI holds the requested extent. Return the base in RAX and the mapped
-// extent in RDX, or zero in both when the request is empty, exceeds
-// Int64.max, or the OS declines it.
-Pair body_map(u64 extent) {
-    Pair region = {0, 0};
-    if (extent == 0 || extent > 0x7fffffffffffffffull) return region;
-    void *base = mmap(0, extent, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-    if (base == MAP_FAILED) return region;
-    region.first = (u64)base;
-    region.second = extent;
-    return region;
-}
+// RDI holds the requested extent. RAX returns the base and RDX the extent.
+Pair body_map(u64 extent) { return map(extent); }
 PRESERVING(map, body_map, RESULT_RDX)
 
-// RDI holds the base and RSI the owned extent. Releasing a live mapping must
-// succeed; an empty owner has no mapping.
+// RDI holds the base and RSI the owned extent.
 u64 body_unmap(void *base, u64 extent) {
-    if (extent != 0 && munmap(base, extent) != 0) __builtin_trap();
+    unmap(base, extent);
     return 0;
 }
 PRESERVING(unmap, body_unmap, KEEP_RDX)

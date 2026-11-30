@@ -42,62 +42,9 @@ pub(crate) fn runtime(host: Syscall) -> Option<&'static Adapter> {
     })
 }
 
-/// Whether the operation's Truss ABI is exactly its libSystem prototype.
-pub(crate) fn direct(import: Import) -> bool {
-    use Import::*;
-    // Each of these reaches the ARM64 lowering's plain `bl symbol`.
-    matches!(
-        import,
-        Write
-            | Read
-            | Close
-            | Open
-            | Mkstemp
-            | Rename
-            | Unlink
-            | Mkdir
-            | Fchmod
-            | FileReadAt
-            | FileWriteAt
-            | FileSync
-            | FileResize
-            | Getattrlistbulk
-            | Socket
-            | BindIpv4
-            | BindIpv6
-            | BindUnix
-            | Listen
-            | SocketConnect
-            | SocketConnectIpv6
-            | SocketConnectUnix
-            | ClockMonotonic
-            | ProcessFork
-            | ProcessIdentity
-            | ProcessParent
-            | Entropy
-            | StoreEffectiveUser
-            | CfRelease
-            | SslSetCertificate
-            | TlsSocketRelease
-            | SqliteFinalize
-            | SqliteClose
-            | SqliteStep
-            | SqliteParameterCount
-            | SqliteBindNull
-            | SqliteBindInteger
-            | SqliteColumnCount
-            | SqliteColumnType
-            | SqliteColumnInteger
-            | SqliteAutocommit
-            | TlsEngineOpen
-            | TlsEngineCall
-            | TlsEngineClose
-    )
-}
-
 /// Whether a program for x86-64 macOS can call the operation.
 pub(crate) fn supported(import: Import) -> bool {
-    adapter(import).is_some() || direct(import) && import.symbol().is_some()
+    adapter(import).is_some()
 }
 
 #[cfg(test)]
@@ -131,9 +78,13 @@ mod tests {
     }
 
     #[test]
-    fn an_operation_has_one_binding() {
-        for import in Import::ALL {
-            assert!(!(adapter(import).is_some() && direct(import)), "{}", import.name());
-        }
+    fn every_darwin_operation_has_an_adapter() {
+        let missing: Vec<_> = Import::ALL
+            .into_iter()
+            .filter(|import| import.external_abi().is_some() && !supported(*import))
+            .map(Import::name)
+            .filter(|name| !name.starts_with("linux_") && !name.contains("_linux_"))
+            .collect();
+        assert_eq!(missing, Vec::<&str>::new());
     }
 }

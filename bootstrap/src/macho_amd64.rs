@@ -37,6 +37,7 @@ struct Bind {
 pub(crate) struct Linked {
     pub(crate) image: Vec<u8>,
     /// The loader-bound symbols, in import table order.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) symbols: Vec<&'static str>,
 }
 
@@ -102,32 +103,25 @@ fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
                 patch(&mut text, site..site + 4, program + offset)?;
             }
             CallTarget::Foreign(import) => {
-                if let Some(adapter) = darwin_amd64::adapter(import) {
-                    let start = match adapters.get(&import) {
-                        Some(&start) => start,
-                        None => {
-                            let start = text.len();
-                            text.extend_from_slice(adapter.code);
-                            for &(offset, symbol) in adapter.calls {
-                                binds.push(Bind {
-                                    site: start + offset as usize,
-                                    symbol,
-                                });
-                            }
-                            adapters.insert(import, start);
-                            start
+                let adapter = darwin_amd64::adapter(import).ok_or_else(|| {
+                    format!("host import {} has no x86-64 macOS binding", import.name())
+                })?;
+                let start = match adapters.get(&import) {
+                    Some(&start) => start,
+                    None => {
+                        let start = text.len();
+                        text.extend_from_slice(adapter.code);
+                        for &(offset, symbol) in adapter.calls {
+                            binds.push(Bind {
+                                site: start + offset as usize,
+                                symbol,
+                            });
                         }
-                    };
-                    patch(&mut text, site..site + 4, start)?;
-                } else {
-                    let symbol = import
-                        .symbol()
-                        .filter(|_| darwin_amd64::direct(import))
-                        .ok_or_else(|| {
-                            format!("host import {} has no x86-64 macOS binding", import.name())
-                        })?;
-                    binds.push(Bind { site, symbol });
-                }
+                        adapters.insert(import, start);
+                        start
+                    }
+                };
+                patch(&mut text, site..site + 4, start)?;
             }
             CallTarget::Host(host) => {
                 let adapter = darwin_amd64::runtime(host).ok_or_else(|| {
@@ -272,19 +266,27 @@ mod tests {
                 },
             ],
         };
-        let linked = link(&object, b"evidence", &[]).unwrap();
+        let evidence = b"evidence";
+        let linked = link(&object, evidence, &[]).unwrap();
         assert_eq!(linked.symbols, ["_write"]);
         assert_eq!(&linked.image[..8], &[0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1]);
+        verify(&linked.image, &object, evidence).unwrap();
         let text = 4096 + ENTRY.len();
         // The local call lands on the helper.
         assert_eq!(&linked.image[text + 6..text + 10], &1i32.to_le_bytes());
-        // The host call lands on the first stub, which follows the text.
-        let stub = text + object.text.len();
+        // The host call lands on its adapter, which follows the program.
+        let adapter = text + object.text.len();
         assert_eq!(
             &linked.image[text + 1..text + 5],
-            &((stub - (text + 5)) as i32).to_le_bytes()
+            &((adapter - (text + 5)) as i32).to_le_bytes()
         );
+        let code = darwin_amd64::adapter(Import::Write).unwrap().code;
+        let stub = adapter + code.len();
         assert_eq!(&linked.image[stub..stub + 2], &[0xff, 0x25]);
+
+        let mut altered = linked.image.clone();
+        altered[text + 10] ^= 1;
+        assert!(verify(&altered, &object, evidence).is_err());
     }
 
     #[test]

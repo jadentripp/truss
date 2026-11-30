@@ -2,12 +2,12 @@
 
 //! Host ABI projection for x86-64 macOS.
 //!
-//! A host operation is a SysV call. Its checked ABI flattens each Truss
-//! argument into C argument words exactly as the ARM64 macOS lowering does,
-//! so one audited description serves both Apple architectures.
+//! A host operation is a SysV call to its adapter, which receives the
+//! flattened Truss argument words and performs the checks that the ARM64
+//! macOS lowering emits inline.
 
 use super::{CallTarget, Expr, Import, Ty, VALUE_REGISTERS, Writer};
-use crate::{darwin_amd64, host::Projection};
+use crate::darwin_amd64;
 
 // RDI, RSI, RDX, RCX, R8, R9.
 const REGISTERS: [u8; 6] = [7, 6, 2, 1, 8, 9];
@@ -33,14 +33,13 @@ impl Writer<'_> {
         let abi = import
             .external_abi()
             .ok_or("invalid native external import")?;
-        let checked_path = import.checked_path();
-        let operation = checked_path.map_or(import, |(operation, _)| operation);
-        if !darwin_amd64::supported(operation) {
+        if !darwin_amd64::supported(import) {
             return Err(format!(
                 "host operation {} has no x86-64 macOS binding",
                 import.name()
             ));
         }
+        let words: usize = abi.params.iter().map(|ty| ty.words()).sum();
         if args.len() != abi.params.len()
             || args
                 .iter()
@@ -51,50 +50,11 @@ impl Writer<'_> {
             return Err(format!("unsupported x86-64 macOS ABI for {}", import.name()));
         }
 
-        // Plan the C argument words. Each entry names a staged Truss word.
-        enum Check {
-            CString,
-            Extent(usize),
-        }
-        let mut c_words = Vec::new();
-        let mut checks = Vec::new();
-        let mut staged = 0;
-        for (index, arg) in args.iter().enumerate() {
-            let words = arg.ty.words();
-            let projection = abi
-                .projections
-                .iter()
-                .find_map(|&(parameter, projection)| (index == parameter).then_some(projection));
-            match projection {
-                Some(Projection::CString) if words == 2 => {
-                    checks.push((staged, Check::CString));
-                    c_words.push(staged);
-                }
-                Some(Projection::FixedSlice(count)) if words == 2 => {
-                    checks.push((staged, Check::Extent(count)));
-                    c_words.push(staged);
-                }
-                Some(Projection::ExactSliceExtent(count)) if words == 2 => {
-                    checks.push((staged, Check::Extent(count)));
-                    c_words.extend([staged, staged + 1]);
-                }
-                // A variadic word follows the named arguments. SysV passes it
-                // in the next integer register, where ARM64 macOS uses the stack.
-                Some(Projection::VariadicWord) if words == 1 && index + 1 == args.len() => {
-                    c_words.push(staged);
-                }
-                None => c_words.extend(staged..staged + words),
-                Some(_) => {
-                    return Err(format!("unsupported x86-64 macOS ABI for {}", import.name()));
-                }
-            }
-            staged += words;
-        }
-
-        // The frame holds outgoing stack arguments below the staged words.
-        let outgoing = c_words.len().saturating_sub(REGISTERS.len());
+        // The frame holds outgoing stack arguments below the staged words, so
+        // nested argument evaluation can use the call registers freely.
+        let outgoing = words.saturating_sub(REGISTERS.len());
         let base = outgoing.next_multiple_of(2);
-        let frame = 8 * (base + staged).next_multiple_of(2);
+        let frame = 8 * (base + words).next_multiple_of(2);
         self.adjust_stack(0xec, frame);
         let mut word = base;
         for arg in args {
@@ -104,55 +64,20 @@ impl Writer<'_> {
                 word += 1;
             }
         }
-
-        let mut invalid = Vec::new();
-        let mut reject = |writer: &mut Self, code: u8| {
-            if checked_path.is_some() {
-                invalid.push(writer.branch(&[0x0f, code]));
-            } else {
-                writer.trap_if(code);
-            }
-        };
-        for (word, check) in checks {
-            self.staged_word(0x8b, 0, base + word + 1); // rax = extent
-            match check {
-                Check::CString => {
-                    self.emit(&[0x48, 0x85, 0xc0]); // test rax, rax
-                    reject(self, 0x84); // An empty slice has no terminator.
-                    self.staged_word(0x8b, 1, base + word); // rcx = bytes
-                    self.emit(&[0x80, 0x7c, 0x01, 0xff, 0x00]); // cmp byte [rcx + rax - 1], 0
-                    reject(self, 0x85);
-                }
-                Check::Extent(count) => {
-                    let count = i32::try_from(count).map_err(|_| "invalid host ABI extent")?;
-                    self.emit(&[0x48, 0x3d]); // cmp rax, imm32
-                    self.emit(&count.to_le_bytes());
-                    self.trap_if(0x85);
-                }
-            }
-        }
-        for (slot, &word) in c_words.iter().enumerate().skip(REGISTERS.len()) {
-            self.staged_word(0x8b, 0, base + word);
+        for slot in REGISTERS.len()..words {
+            self.staged_word(0x8b, 0, base + slot);
             self.staged_word(0x89, 0, slot - REGISTERS.len());
         }
-        for (&register, &word) in REGISTERS.iter().zip(&c_words) {
-            self.staged_word(0x8b, register, base + word);
+        for (slot, &register) in REGISTERS.iter().enumerate().take(words) {
+            self.staged_word(0x8b, register, base + slot);
         }
-        self.emit(&[0x31, 0xc0]); // xor eax, eax (no vector arguments)
-        self.linked_call(CallTarget::Foreign(operation));
+        self.linked_call(CallTarget::Foreign(import));
+        // The SysV ABI leaves the bits above a narrow result undefined.
         match abi.result {
             Ty::Unsigned(bits) => self.truncate(bits),
             Ty::Signed(bits) => self.sign_extend(0, 0, bits),
             Ty::Bool => self.truncate(8),
             _ => (),
-        }
-        if let Some((_, status)) = checked_path {
-            let done = self.branch(&[0xe9]);
-            for site in invalid {
-                self.here(site)?;
-            }
-            self.number(status);
-            self.here(done)?;
         }
         self.adjust_stack(0xc4, frame);
         Ok(())
