@@ -128,7 +128,7 @@ fn copy_implementation(source: &Path, destination: &Path) -> Result<(), String> 
 }
 
 fn copy_locks(source: &Path, destination: &Path) -> Result<(), String> {
-    for target in [Target::DarwinArm64, Target::LinuxArm64, Target::LinuxAmd64] {
+    for target in Target::ALL {
         let name = target.lock_name(false);
         if let Some(lock) = read_optional(&source.join(name))? {
             write(&destination.join(name), lock)?;

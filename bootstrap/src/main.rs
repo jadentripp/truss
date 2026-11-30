@@ -132,7 +132,8 @@ const USAGE: &str = "Usage:
   truss assemble <assembly> [--target <target>] -o <path>
 
 The package defaults to the current directory. The bootstrap defaults to aarch64-apple-darwin.
-The supported targets are aarch64-apple-darwin, aarch64-unknown-linux-gnu, and x86_64-unknown-linux-gnu.
+The supported targets are aarch64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu,
+and x86_64-apple-darwin.
 Lock, check, build, and run accept --override <id>@<version>=<path>.
 Workspace builds use local inputs. Use --offline to disable fetching for a build.";
 

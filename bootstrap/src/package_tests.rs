@@ -88,7 +88,7 @@ fn test_command(
                 }
                 let name = args.next().ok_or("--target requires a value")?;
                 target = Some(Target::parse(&name).ok_or(
-                    "test target must be aarch64-apple-darwin, aarch64-unknown-linux-gnu, or x86_64-unknown-linux-gnu",
+                    "test target must be aarch64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu, or x86_64-apple-darwin",
                 )?);
             }
             Some("--case") => {
