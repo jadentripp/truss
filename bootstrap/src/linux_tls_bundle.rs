@@ -38,7 +38,9 @@ pub(crate) fn approve_engine_for_target(
     let (lock_name, loader) = match target {
         Target::LinuxArm64 => (LOCK, ARM64.loader),
         Target::LinuxAmd64 => (AMD64_LOCK, AMD64.loader),
-        Target::DarwinArm64 => return Err("expected a Linux TLS engine target".into()),
+        Target::DarwinArm64 | Target::DarwinAmd64 => {
+            return Err("expected a Linux TLS engine target".into());
+        }
     };
     let meta = root
         .symlink_metadata()

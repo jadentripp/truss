@@ -25,6 +25,7 @@ use crate::{
 
 const EVIDENCE: &[u8] = b"TRUSS\0\0\x03";
 const HOST_EVIDENCE: &[u8] = b"TRUSS\0\0\x04";
+const AMD64_DARWIN_EVIDENCE: &[u8] = b"TRUSS\0\0\x05";
 
 pub fn link(
     program: &Program,
@@ -73,6 +74,79 @@ pub(crate) fn link_linux_amd64(program: &Program, destination: &Path) -> Result<
     let image = crate::elf_amd64::link(&code)?;
     crate::linked_elf_amd64::verify(&image, &code)?;
     stage_executable(&image, destination)
+}
+
+/// Build the x86-64 macOS image and the evidence that binds it to its inputs.
+fn darwin_amd64_image(
+    program: &Program,
+    lock_id: Digest,
+    source_id: Digest,
+) -> Result<(crate::elf_amd64::Object, Vec<u8>), String> {
+    let code = crate::amd64_codegen::generate_darwin(program)?;
+    let mut evidence = AMD64_DARWIN_EVIDENCE.to_vec();
+    evidence.extend_from_slice(lock_id.as_bytes());
+    evidence.extend_from_slice(source_id.as_bytes());
+    evidence.extend_from_slice(sha256(&code.text).as_bytes());
+    // These assumptions describe symbols that the Darwin loader resolves.
+    let symbols = crate::macho_amd64::host_symbols(&code)?;
+    evidence.extend_from_slice(&(symbols.len() as u32).to_le_bytes());
+    for symbol in symbols {
+        let name = crate::macho_amd64::symbol_assumption(symbol);
+        evidence.extend_from_slice(&(name.len() as u32).to_le_bytes());
+        evidence.extend_from_slice(name.as_bytes());
+    }
+    let mut symbols = Vec::new();
+    for (id, function) in program.functions.iter().enumerate() {
+        if Some(id) == program.entry {
+            continue;
+        }
+        let Some(&offset) = code.functions.get(id) else { continue };
+        let mut name = match function.representation_scope {
+            Some(scope) => format!("_truss$provider{scope}${}", function.name),
+            None => format!("_truss${}", function.name),
+        };
+        if function.name.contains('<') {
+            name.push_str(&format!("${id}"));
+        }
+        symbols.push(macho_exec::LocalSymbol {
+            name,
+            offset: u32::try_from(offset).map_err(|_| "amd64 text exceeds the Mach-O format")?,
+        });
+    }
+    symbols.sort_by_key(|symbol| symbol.offset);
+    symbols.dedup_by_key(|symbol| symbol.offset);
+    let image = crate::macho_amd64::link(&code, &evidence, &symbols)?.image;
+    crate::macho_amd64::verify(&image, &code, &evidence)
+        .map_err(|error| format!("native link verification failed: {error}"))?;
+    Ok((code, image))
+}
+
+pub(crate) fn link_darwin_amd64(
+    program: &Program,
+    lock_id: Digest,
+    source_id: Digest,
+    destination: &Path,
+) -> Result<Executable, String> {
+    let (_, image) = darwin_amd64_image(program, lock_id, source_id)?;
+    stage_executable(&image, destination)
+}
+
+pub(crate) fn verify_darwin_amd64(
+    path: &Path,
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<String, String> {
+    let (_, expected) = darwin_amd64_image(program, lock, source)?;
+    let image = artifact::read_bytes(path)?;
+    if image != expected {
+        return Err("image differs from the x86-64 macOS image of the pinned sources".into());
+    }
+    Ok(format!(
+        "verified complete amd64 Mach-O image\ntarget {}\npackage-lock-sha256 {lock}\nsource-sha256 {source}\nimage-sha256 {}\npremise libSystem supplies the bound host operations",
+        Target::DarwinAmd64.name(),
+        sha256(&image),
+    ))
 }
 
 pub(crate) fn verify_linux_amd64(

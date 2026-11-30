@@ -7,10 +7,17 @@ pub(crate) enum Target {
     DarwinArm64,
     LinuxArm64,
     LinuxAmd64,
+    DarwinAmd64,
 }
 
 impl Target {
-    pub(crate) const ALL: [Self; 3] = [Self::DarwinArm64, Self::LinuxArm64, Self::LinuxAmd64];
+    /// Darwin targets bind host operations through the dynamic loader.
+    pub(crate) const fn is_darwin(self) -> bool {
+        matches!(self, Self::DarwinArm64 | Self::DarwinAmd64)
+    }
+
+    pub(crate) const ALL: [Self; 4] =
+        [Self::DarwinArm64, Self::LinuxArm64, Self::LinuxAmd64, Self::DarwinAmd64];
 
     pub(crate) fn parse(name: &OsStr) -> Option<Self> {
         Self::ALL.into_iter().find(|target| name == target.name())
@@ -21,6 +28,7 @@ impl Target {
             Self::DarwinArm64 => "aarch64-apple-darwin",
             Self::LinuxArm64 => "aarch64-unknown-linux-gnu",
             Self::LinuxAmd64 => "x86_64-unknown-linux-gnu",
+            Self::DarwinAmd64 => "x86_64-apple-darwin",
         }
     }
 
@@ -32,6 +40,8 @@ impl Target {
             (Self::LinuxArm64, true) => "package.aarch64-unknown-linux-gnu.dev.lock",
             (Self::LinuxAmd64, false) => "package.x86_64-unknown-linux-gnu.lock",
             (Self::LinuxAmd64, true) => "package.x86_64-unknown-linux-gnu.dev.lock",
+            (Self::DarwinAmd64, false) => "package.x86_64-apple-darwin.lock",
+            (Self::DarwinAmd64, true) => "package.x86_64-apple-darwin.dev.lock",
         }
     }
 
@@ -40,6 +50,7 @@ impl Target {
             Self::DarwinArm64 => "package.sources.lock",
             Self::LinuxArm64 => "package.aarch64-unknown-linux-gnu.sources.lock",
             Self::LinuxAmd64 => "package.x86_64-unknown-linux-gnu.sources.lock",
+            Self::DarwinAmd64 => "package.x86_64-apple-darwin.sources.lock",
         }
     }
 }

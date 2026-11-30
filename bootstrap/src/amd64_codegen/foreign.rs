@@ -21,7 +21,7 @@ impl Linkage {
             Self::Tls => {
                 matches!(binding, TlsEngineOpen | TlsEngineCall | TlsEngineClose)
             }
-            Self::Static | Self::SqliteVersion => false,
+            Self::Static | Self::SqliteVersion | Self::Darwin => false,
         }
     }
 }

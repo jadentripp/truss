@@ -731,7 +731,7 @@ impl Inputs {
         let command = if native { "lock-providers" } else { "lock" };
         let command = match self.target {
             Target::DarwinArm64 => command.to_owned(),
-            Target::LinuxArm64 | Target::LinuxAmd64 => {
+            Target::LinuxArm64 | Target::LinuxAmd64 | Target::DarwinAmd64 => {
                 format!("{command} --target {}", self.target.name())
             }
         };

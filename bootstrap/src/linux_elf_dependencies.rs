@@ -26,7 +26,7 @@ pub(crate) const fn linux_elf_abi(target: Target) -> Option<LinuxElfAbi> {
     match target {
         Target::LinuxArm64 => Some(ARM64),
         Target::LinuxAmd64 => Some(AMD64),
-        Target::DarwinArm64 => None,
+        Target::DarwinArm64 | Target::DarwinAmd64 => None,
     }
 }
 

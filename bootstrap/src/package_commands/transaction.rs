@@ -8,7 +8,7 @@ use super::{ACQUISITION_LOCK, LOCK, MANIFEST, Target, atomic_write};
 
 const JOURNAL: &str = ".truss-package-transaction";
 const HEADER: &[u8] = b"truss-package-transaction-v1\0";
-const FILES: [&str; 7] = [
+const FILES: [&str; 9] = [
     ACQUISITION_LOCK,
     LOCK,
     MANIFEST,
@@ -16,6 +16,8 @@ const FILES: [&str; 7] = [
     Target::LinuxArm64.lock_name(false),
     Target::LinuxAmd64.sources_lock_name(),
     Target::LinuxAmd64.lock_name(false),
+    Target::DarwinAmd64.sources_lock_name(),
+    Target::DarwinAmd64.lock_name(false),
 ];
 
 struct Change {
@@ -37,6 +39,7 @@ pub(super) fn publish(
         Target::DarwinArm64 => [0, 1, 2],
         Target::LinuxArm64 => [3, 4, 2],
         Target::LinuxAmd64 => [5, 6, 2],
+        Target::DarwinAmd64 => [7, 8, 2],
     };
     for (file, content) in files.into_iter().zip(changes) {
         let Some(content) = content else { continue };

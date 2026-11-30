@@ -1,0 +1,303 @@
+// Copyright Bret Taylor
+
+//! Link one x86-64 macOS executable from the checked amd64 object.
+//!
+//! The image places an entry adapter before the program text and appends the
+//! host adapters that the program reaches. The OS loader binds each audited
+//! host function through a GOT slot, exactly as it does for the ARM64 image.
+
+use std::collections::BTreeMap;
+
+use crate::{
+    darwin_amd64,
+    elf_amd64::{CallTarget, MAX_TEXT, Object, patch},
+    host::{Import, Library},
+    macho_exec::{self, LocalSymbol, MachoImport},
+};
+
+// dyld calls LC_MAIN's entry as a C function. Establish a frame so the Truss
+// entry sees the SysV stack alignment, then return its UInt8 status to dyld.
+const ENTRY: &[u8] = &[
+    0x55, // push rbp
+    0x48, 0x89, 0xe5, // mov rbp, rsp
+    0xe8, 0, 0, 0, 0, // call main
+    0x0f, 0xb6, 0xc0, // movzx eax, al
+    0x5d, // pop rbp
+    0xc3, // ret
+];
+const ENTRY_CALL: usize = 4;
+
+/// A call from linked text to a symbol that the loader binds.
+struct Bind {
+    /// The offset of the rel32 field within the linked text.
+    site: usize,
+    symbol: &'static str,
+}
+
+pub(crate) struct Linked {
+    pub(crate) image: Vec<u8>,
+    /// The loader-bound symbols, in import table order.
+    pub(crate) symbols: Vec<&'static str>,
+}
+
+/// Return the loader symbols that a program's host calls reach.
+pub(crate) fn host_symbols(code: &Object) -> Result<Vec<&'static str>, String> {
+    let (_, binds) = text(code)?;
+    Ok(symbols(&binds).into_keys().collect())
+}
+
+/// The premise that the loader binds a symbol to its documented operation.
+pub(crate) fn symbol_assumption(symbol: &str) -> String {
+    match Import::from_symbol(symbol) {
+        Some(import) => import.symbol_assumption(),
+        None => format!("darwin.libSystem.{}", symbol.trim_start_matches('_')),
+    }
+}
+
+fn library(symbol: &str) -> Library {
+    Import::from_symbol(symbol).map_or(Library::LibSystem, Import::library)
+}
+
+fn symbols(binds: &[Bind]) -> BTreeMap<&'static str, Library> {
+    binds
+        .iter()
+        .map(|bind| (bind.symbol, library(bind.symbol)))
+        .collect()
+}
+
+// Lay out the entry adapter, the program, and each reached host adapter, and
+// resolve every call that stays within the text.
+fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
+    if code.entry >= code.text.len() || code.text.len() > MAX_TEXT {
+        return Err("invalid amd64 object extent or entry".into());
+    }
+    let program = ENTRY.len();
+    let mut text = Vec::new();
+    text.try_reserve(program + code.text.len())
+        .map_err(|error| format!("could not reserve amd64 Mach-O text: {error}"))?;
+    text.extend_from_slice(ENTRY);
+    text.extend_from_slice(&code.text);
+    patch(&mut text, ENTRY_CALL + 1..ENTRY_CALL + 5, program + code.entry)?;
+
+    let mut adapters = BTreeMap::new();
+    let mut runtime = BTreeMap::new();
+    let mut binds = Vec::new();
+    let mut next = 0;
+    for call in &code.calls {
+        if call.offset < next
+            || code.text.get(call.offset..call.offset.saturating_add(5))
+                != Some(&[0xe8, 0, 0, 0, 0])
+        {
+            return Err("invalid amd64 call site".into());
+        }
+        next = call.offset + 5;
+        let site = program + call.offset + 1;
+        match call.target {
+            CallTarget::Local(id) => {
+                let offset = *code
+                    .functions
+                    .get(id)
+                    .filter(|&&offset| offset < code.text.len())
+                    .ok_or("invalid amd64 local callee")?;
+                patch(&mut text, site..site + 4, program + offset)?;
+            }
+            CallTarget::Foreign(import) => {
+                if let Some(adapter) = darwin_amd64::adapter(import) {
+                    let start = match adapters.get(&import) {
+                        Some(&start) => start,
+                        None => {
+                            let start = text.len();
+                            text.extend_from_slice(adapter.code);
+                            for &(offset, symbol) in adapter.calls {
+                                binds.push(Bind {
+                                    site: start + offset as usize,
+                                    symbol,
+                                });
+                            }
+                            adapters.insert(import, start);
+                            start
+                        }
+                    };
+                    patch(&mut text, site..site + 4, start)?;
+                } else {
+                    let symbol = import
+                        .symbol()
+                        .filter(|_| darwin_amd64::direct(import))
+                        .ok_or_else(|| {
+                            format!("host import {} has no x86-64 macOS binding", import.name())
+                        })?;
+                    binds.push(Bind { site, symbol });
+                }
+            }
+            CallTarget::Host(host) => {
+                let adapter = darwin_amd64::runtime(host).ok_or_else(|| {
+                    format!("Linux host call {host:?} in an x86-64 macOS image")
+                })?;
+                let start = match runtime.get(&(host as usize)) {
+                    Some(&start) => start,
+                    None => {
+                        let start = text.len();
+                        text.extend_from_slice(adapter.code);
+                        for &(offset, symbol) in adapter.calls {
+                            binds.push(Bind {
+                                site: start + offset as usize,
+                                symbol,
+                            });
+                        }
+                        runtime.insert(host as usize, start);
+                        start
+                    }
+                };
+                patch(&mut text, site..site + 4, start)?;
+            }
+            CallTarget::SqliteVersion => {
+                return Err("Linux SQLite probe in an x86-64 macOS image".into());
+            }
+        }
+    }
+    if text.len() > MAX_TEXT {
+        return Err("amd64 text exceeds the supported extent".into());
+    }
+    Ok((text, binds))
+}
+
+pub(crate) fn link(
+    code: &Object,
+    evidence: &[u8],
+    local_symbols: &[LocalSymbol],
+) -> Result<Linked, String> {
+    let (text, binds) = text(code)?;
+    let symbols = symbols(&binds);
+    let imports: Vec<_> = symbols
+        .iter()
+        .map(|(&symbol, &library)| MachoImport { symbol, library })
+        .collect();
+    let image_identity = symbols.contains_key(Import::DyldGetImageHeader.symbol().unwrap());
+    let shifted: Vec<_> = local_symbols
+        .iter()
+        .map(|symbol| LocalSymbol {
+            name: symbol.name.clone(),
+            offset: symbol.offset + ENTRY.len() as u32,
+        })
+        .collect();
+    let image = macho_exec::link_machine(
+        &macho_exec::AMD64,
+        &text,
+        0,
+        evidence,
+        &shifted,
+        &imports,
+        image_identity,
+        |image, text_offset, stubs| {
+            for bind in &binds {
+                let index = imports
+                    .binary_search_by(|import| import.symbol.cmp(bind.symbol))
+                    .map_err(|_| "missing x86-64 macOS import")?;
+                let site = text_offset + bind.site;
+                patch(image, site..site + 4, stubs + index * macho_exec::AMD64_STUB_SIZE)?;
+            }
+            Ok(())
+        },
+    )?;
+    Ok(Linked {
+        image,
+        symbols: symbols.into_keys().collect(),
+    })
+}
+
+/// Check that a linked image carries exactly the checked object: the entry
+/// adapter, the program text with each call bound to its checked target, the
+/// reached host adapters, and the evidence.
+pub(crate) fn verify(image: &[u8], code: &Object, evidence: &[u8]) -> Result<(), String> {
+    let (text, binds) = text(code)?;
+    let start = macho_exec::CODE_OFFSET;
+    let linked = image
+        .get(start..start + text.len())
+        .ok_or("truncated amd64 Mach-O text")?;
+    let symbols = symbols(&binds);
+    let stubs = start + text.len();
+    let mut expected = text;
+    for bind in &binds {
+        let index = symbols
+            .keys()
+            .position(|&symbol| symbol == bind.symbol)
+            .ok_or("missing x86-64 macOS import")?;
+        let site = start + bind.site;
+        let target = stubs + index * macho_exec::AMD64_STUB_SIZE;
+        let distance = i32::try_from(target as i64 - (site + 4) as i64)
+            .map_err(|_| "amd64 branch exceeds rel32 range")?;
+        expected[bind.site..bind.site + 4].copy_from_slice(&distance.to_le_bytes());
+    }
+    if linked != expected {
+        return Err("changed amd64 program text or call destination".into());
+    }
+    let got = (stubs + symbols.len() * macho_exec::AMD64_STUB_SIZE + evidence.len())
+        .next_multiple_of(macho_exec::AMD64_PAGE_SIZE);
+    for index in 0..symbols.len() {
+        let stub = stubs + index * macho_exec::AMD64_STUB_SIZE;
+        let slot = got + index * 8;
+        let distance = (slot as i64 - (stub + 6) as i64) as i32;
+        let bytes = image.get(stub..stub + 6).ok_or("truncated amd64 Mach-O stubs")?;
+        if bytes[..2] != [0xff, 0x25] || bytes[2..] != distance.to_le_bytes() {
+            return Err("changed amd64 import stub".into());
+        }
+    }
+    let proof = stubs + symbols.len() * macho_exec::AMD64_STUB_SIZE;
+    if image.get(proof..proof + evidence.len()) != Some(evidence) {
+        return Err("changed amd64 build evidence".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elf_amd64::Call;
+
+    #[test]
+    fn links_local_and_loader_bound_calls() {
+        let object = Object {
+            // call write; call helper; ret; helper: ret
+            text: vec![0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xc3, 0xc3],
+            entry: 0,
+            functions: vec![0, 11],
+            calls: vec![
+                Call {
+                    offset: 0,
+                    target: CallTarget::Foreign(Import::Write),
+                },
+                Call {
+                    offset: 5,
+                    target: CallTarget::Local(1),
+                },
+            ],
+        };
+        let linked = link(&object, b"evidence", &[]).unwrap();
+        assert_eq!(linked.symbols, ["_write"]);
+        assert_eq!(&linked.image[..8], &[0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1]);
+        let text = 4096 + ENTRY.len();
+        // The local call lands on the helper.
+        assert_eq!(&linked.image[text + 6..text + 10], &1i32.to_le_bytes());
+        // The host call lands on the first stub, which follows the text.
+        let stub = text + object.text.len();
+        assert_eq!(
+            &linked.image[text + 1..text + 5],
+            &((stub - (text + 5)) as i32).to_le_bytes()
+        );
+        assert_eq!(&linked.image[stub..stub + 2], &[0xff, 0x25]);
+    }
+
+    #[test]
+    fn rejects_linux_host_calls() {
+        let object = Object {
+            text: vec![0xe8, 0, 0, 0, 0, 0xc3],
+            entry: 0,
+            functions: vec![0],
+            calls: vec![Call {
+                offset: 0,
+                target: CallTarget::Host(crate::elf_amd64::Syscall::EnvFind),
+            }],
+        };
+        assert!(link(&object, b"", &[]).is_err());
+    }
+}

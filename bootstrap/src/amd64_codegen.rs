@@ -4,6 +4,7 @@
 
 mod checked_integer;
 mod concurrency;
+mod darwin;
 mod foreign;
 mod storage;
 
@@ -44,10 +45,16 @@ enum Linkage {
     SqliteVersion,
     Sqlite(Profile),
     Tls,
+    Darwin,
 }
 
 pub(crate) fn generate(program: &Program) -> Result<Object, String> {
     generate_for(program, Linkage::Static)
+}
+
+/// Lower a program for x86-64 macOS, where host operations bind to libSystem.
+pub(crate) fn generate_darwin(program: &Program) -> Result<Object, String> {
+    generate_for(program, Linkage::Darwin)
 }
 
 pub(crate) fn generate_sqlite_version(program: &Program) -> Result<Object, String> {
@@ -1661,6 +1668,12 @@ impl Writer<'_> {
             // Reject that logical alias before checking the emitted call slots.
             return Err("Linux TLS engine profile requires IP socket addresses".into());
         }
+        if self.linkage == Linkage::Darwin
+            && let Callee::External(import) = callee
+            && !matches!(import, Import::MemoryMap | Import::MemoryUnmap)
+        {
+            return self.darwin_external_call(import, args, depth);
+        }
         match (callee, args) {
             (Callee::Function(id), args) => self.local_call(id, args, depth, false)?,
             (Callee::External(Import::LinuxSqliteVersion), []) => {
@@ -2099,7 +2112,11 @@ impl Writer<'_> {
                     0,
                     0, // mov edi, descriptor
                 ]);
-                self.linked_call(CallTarget::Host(Syscall::Write));
+                self.linked_call(if self.linkage == Linkage::Darwin {
+                    CallTarget::Foreign(Import::Write)
+                } else {
+                    CallTarget::Host(Syscall::Write)
+                });
                 self.emit(&[0x48, 0x83, 0xc4, 16, 0x31, 0xc0]);
             }
             _ => return Err(format!("amd64 call {callee:?} is {SCOPE}")),

@@ -7,6 +7,7 @@ mod constants;
 mod core_codegen;
 mod core_derivation;
 mod core_validate;
+mod darwin_amd64;
 mod diagnostic;
 mod elaborate;
 mod amd64_codegen;
@@ -29,6 +30,7 @@ mod linux_elf_dependencies;
 mod linux_runtime;
 mod linux_sqlite_bundle;
 mod linux_tls_bundle;
+mod macho_amd64;
 mod macho_exec;
 #[cfg(test)]
 mod macho_object;
@@ -666,6 +668,8 @@ fn compile_loaded_package(
                 return Err("Linux TLS approval changed during verification".into());
             }
             report
+        } else if inputs.target == Target::DarwinAmd64 {
+            native::verify_darwin_amd64(&image, &program, loaded.lock_id, loaded.source_id)?
         } else if inputs.target == Target::LinuxAmd64 {
             native::verify_linux_amd64(&image, &program, loaded.lock_id, loaded.source_id)?
         } else if inputs.target == Target::LinuxArm64 {
@@ -766,6 +770,8 @@ fn compile_loaded_package(
         };
         native_report = Some((approval, image));
         executable
+    } else if inputs.target == Target::DarwinAmd64 {
+        native::link_darwin_amd64(&program, loaded.lock_id, loaded.source_id, &destination)?
     } else if inputs.target == Target::LinuxAmd64 {
         native::link_linux_amd64(&program, &destination)?
     } else if inputs.target == Target::LinuxArm64 {
@@ -871,6 +877,10 @@ fn check_source(
     }
     if inputs.target == Target::LinuxAmd64 && options.action == Action::Check {
         amd64_codegen::generate(&program)
+            .map_err(|error| Diagnostic::new(Code::Elaboration, error))?;
+    }
+    if inputs.target == Target::DarwinAmd64 && options.action == Action::Check {
+        amd64_codegen::generate_darwin(&program)
             .map_err(|error| Diagnostic::new(Code::Elaboration, error))?;
     }
     let published = package_proof::replay_imports(
@@ -1240,12 +1250,12 @@ impl Options {
                 .ok_or_else(|| format!("unsupported target {name:?}; expected {TARGET}"))?,
         };
         if target != Target::DarwinArm64 && debug_traps {
-            return Err("Linux packages do not support --debug-traps".into());
+            return Err("only ARM64 macOS packages support --debug-traps".into());
         }
         if action == Action::Assemble && input.is_none() {
             return Err("assemble requires an assembly input file".into());
         }
-        if action == Action::Assemble && target == Target::LinuxAmd64 {
+        if action == Action::Assemble && matches!(target, Target::LinuxAmd64 | Target::DarwinAmd64) {
             return Err("amd64 currently builds checked Truss source rather than assembly".into());
         }
         if action == Action::Verify && image.is_none() {
@@ -1269,10 +1279,10 @@ impl Options {
                 || probe_package.is_some()
                 || probe_image.is_some())
         {
-            return Err(if target == Target::LinuxArm64 {
-                "Linux verification requires the complete import-free image"
-            } else {
-                "amd64 verification requires the complete ELF image"
+            return Err(match target {
+                Target::LinuxArm64 => "Linux verification requires the complete import-free image",
+                Target::DarwinAmd64 => "amd64 verification requires the complete Mach-O image",
+                _ => "amd64 verification requires the complete ELF image",
             }.into());
         }
         if action == Action::Symbolize && image.is_none() {

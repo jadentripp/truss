@@ -15,10 +15,42 @@ use crate::{
 type Check<T> = Result<T, String>;
 
 const MACH_HEADER_SIZE: usize = 32;
-const CODE_OFFSET: usize = 4096;
-const VM_PAGE_SIZE: usize = 16 * 1024;
+pub(crate) const CODE_OFFSET: usize = 4096;
 const VM_BASE: u64 = 0x1_0000_0000;
-const STUB_SIZE: usize = 12;
+
+/// The architecture-specific constants of a linked executable.
+pub(crate) struct Machine {
+    cpu_type: u32,
+    cpu_subtype: u32,
+    page_size: usize,
+    stub_size: usize,
+    text_alignment: u32,
+    stub_alignment: u32,
+    minimum_os: u32,
+}
+
+pub(crate) const ARM64: Machine = Machine {
+    cpu_type: 0x0100_000c,
+    cpu_subtype: 0,
+    page_size: 16 * 1024,
+    stub_size: 12,
+    text_alignment: 2,
+    stub_alignment: 2,
+    minimum_os: 0x000b_0000,
+};
+
+pub(crate) const AMD64_STUB_SIZE: usize = 6;
+pub(crate) const AMD64_PAGE_SIZE: usize = 4096;
+
+pub(crate) const AMD64: Machine = Machine {
+    cpu_type: 0x0100_0007,
+    cpu_subtype: 3,
+    page_size: AMD64_PAGE_SIZE,
+    stub_size: AMD64_STUB_SIZE,
+    text_alignment: 0,
+    stub_alignment: 0,
+    minimum_os: 0x000c_0000, // Chained fixups require macOS 12 on x86-64.
+};
 const GOT_SLOT_SIZE: usize = 8;
 const DEFINED_SYMBOLS: usize = 2;
 const NLIST_SIZE: usize = 16;
@@ -117,23 +149,28 @@ fn align(value: usize, alignment: usize) -> Check<usize> {
         .ok_or_else(|| "executable alignment exceeds the address space".into())
 }
 
-fn input_layout(code_size: usize, evidence_size: usize, imports: usize) -> Check<InputLayout> {
+fn input_layout(
+    machine: &Machine,
+    code_size: usize,
+    evidence_size: usize,
+    imports: usize,
+) -> Check<InputLayout> {
     let text = region(CODE_OFFSET, code_size)?;
     let stubs = region(
         text.end(),
         imports
-            .checked_mul(STUB_SIZE)
+            .checked_mul(machine.stub_size)
             .ok_or("executable stub size exceeds the address space")?,
     )?;
     let proof = region(stubs.end(), evidence_size)?;
-    let text_end = align(proof.end(), VM_PAGE_SIZE)?;
+    let text_end = align(proof.end(), machine.page_size)?;
     let got = region(
         text_end,
         imports
             .checked_mul(GOT_SLOT_SIZE)
             .ok_or("executable GOT size exceeds the address space")?,
     )?;
-    let linkedit_start = align(got.end(), VM_PAGE_SIZE)?;
+    let linkedit_start = align(got.end(), machine.page_size)?;
     // The first link-edit record is named by a 32-bit load-command offset.
     u32::try_from(linkedit_start)
         .map_err(|_| "executable link-edit offset exceeds the Mach-O format")?;
@@ -167,9 +204,9 @@ pub(crate) struct LocalSymbol {
     pub offset: u32,
 }
 
-struct MachoImport<'a> {
-    symbol: &'a str,
-    library: Library,
+pub(crate) struct MachoImport<'a> {
+    pub(crate) symbol: &'a str,
+    pub(crate) library: Library,
 }
 
 pub(crate) fn link_with_symbols(
@@ -183,12 +220,71 @@ pub(crate) fn link_with_symbols(
     {
         return Err("invalid encoded ARM64 entry point or text alignment".into());
     }
+    if local_symbols
+        .iter()
+        .any(|symbol| !(symbol.offset as usize).is_multiple_of(4))
+    {
+        return Err("invalid local function symbol".into());
+    }
+    let imports = imports(object)?;
+    let image_identity = imports
+        .iter()
+        .any(|import| import.symbol == Import::DyldGetImageHeader.symbol().unwrap());
+    link_machine(
+        &ARM64,
+        &object.text,
+        entry_offset,
+        evidence,
+        local_symbols,
+        &imports,
+        image_identity,
+        |image, text, stubs| {
+            let mut calls = BTreeSet::new();
+            for call in &object.external_calls {
+                let within = call.offset as usize;
+                if !within.is_multiple_of(4) || within >= code_size || !calls.insert(within) {
+                    return Err("invalid or duplicate external call location".into());
+                }
+                let pc = text + within;
+                if image[pc..pc + 4] != BL.to_le_bytes() {
+                    return Err("external relocation requires an unpatched BL instruction".into());
+                }
+                let index = imports
+                    .binary_search_by(|import| import.symbol.cmp(&call.symbol))
+                    .unwrap();
+                let target = stubs + index * ARM64.stub_size;
+                let displacement = target as i64 - pc as i64;
+                let branch = BL | signed_field(displacement / 4, 26)?;
+                image[pc..pc + 4].copy_from_slice(&branch.to_le_bytes());
+            }
+            Ok(())
+        },
+    )
+}
+
+/// Link checked text for one machine. `imports` is sorted by symbol. The
+/// `bind_calls` callback receives the image, the file offset of the text, and
+/// the file offset of the first stub, and patches each external call site.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn link_machine(
+    machine: &Machine,
+    code: &[u8],
+    entry_offset: usize,
+    evidence: &[u8],
+    local_symbols: &[LocalSymbol],
+    imports: &[MachoImport<'_>],
+    image_identity: bool,
+    bind_calls: impl FnOnce(&mut [u8], usize, usize) -> Check<()>,
+) -> Check<Vec<u8>> {
+    let code_size = code.len();
+    if entry_offset >= code_size {
+        return Err("invalid encoded entry point".into());
+    }
     let mut previous_offset = None;
     for symbol in local_symbols {
         let offset = symbol.offset as usize;
         if offset >= code_size
             || offset == entry_offset
-            || !offset.is_multiple_of(4)
             || previous_offset.is_some_and(|previous| previous >= offset)
             || symbol.name.is_empty()
             || symbol.name.as_bytes().contains(&0)
@@ -197,7 +293,6 @@ pub(crate) fn link_with_symbols(
         }
         previous_offset = Some(offset);
     }
-    let imports = imports(object)?;
     let libraries: Vec<_> = std::iter::once(Library::LibSystem)
         .chain(
             Library::OPTIONAL
@@ -213,35 +308,21 @@ pub(crate) fn link_with_symbols(
         text_end,
         got,
         linkedit_start,
-    } = input_layout(code_size, evidence.len(), count)?;
+    } = input_layout(machine, code_size, evidence.len(), count)?;
+    if got.size > machine.page_size {
+        return Err("executable imports exceed one fixup page".into());
+    }
     let entry = text.offset + entry_offset;
 
     let mut image = Vec::new();
     grow_image(&mut image, linkedit_start)?;
-    image[text.offset..text.end()].copy_from_slice(&object.text);
+    image[text.offset..text.end()].copy_from_slice(code);
     image[proof.offset..proof.end()].copy_from_slice(evidence);
-    let mut calls = BTreeSet::new();
-    for call in &object.external_calls {
-        let within = call.offset as usize;
-        if !within.is_multiple_of(4) || within >= code_size || !calls.insert(within) {
-            return Err("invalid or duplicate external call location".into());
-        }
-        let pc = text.offset + within;
-        if image[pc..pc + 4] != BL.to_le_bytes() {
-            return Err("external relocation requires an unpatched BL instruction".into());
-        }
-        let index = imports
-            .binary_search_by(|import| import.symbol.cmp(&call.symbol))
-            .unwrap();
-        let target = stubs.offset + index * STUB_SIZE;
-        let displacement = target as i64 - pc as i64;
-        let branch = BL | signed_field(displacement / 4, 26)?;
-        image[pc..pc + 4].copy_from_slice(&branch.to_le_bytes());
-    }
+    bind_calls(&mut image, text.offset, stubs.offset)?;
     for index in 0..count {
-        let stub = stubs.offset + index * STUB_SIZE;
+        let stub = stubs.offset + index * machine.stub_size;
         let slot = got.offset + index * GOT_SLOT_SIZE;
-        write_stub(&mut image[stub..stub + STUB_SIZE], stub, slot)?;
+        write_stub(machine, &mut image[stub..stub + machine.stub_size], stub, slot)?;
         // The bind ordinal is the import table index. The next field counts
         // four-byte strides, so contiguous 64-bit slots use a delta of two.
         let next = if index + 1 < count { 2 } else { 0 };
@@ -251,10 +332,10 @@ pub(crate) fn link_with_symbols(
 
     let fixups = append(
         &mut image,
-        &chained_fixups(&imports, &libraries, got.offset),
+        &chained_fixups(machine, imports, &libraries, got.offset),
     )?;
     let exports = append(&mut image, &export_trie(entry as u64))?;
-    let (symbols, strings) = symbol_table(entry as u64, &imports, &libraries, local_symbols)?;
+    let (symbols, strings) = symbol_table(entry as u64, imports, &libraries, local_symbols)?;
     let symbols = append(&mut image, &symbols)?;
     let first_undefined = local_symbols.len() + DEFINED_SYMBOLS;
     let mut indirect = Vec::new();
@@ -285,7 +366,7 @@ pub(crate) fn link_with_symbols(
         },
     };
 
-    let (headers, uuid_at) = headers(&layout, count, &libraries, local_symbols.len());
+    let (headers, uuid_at) = headers(machine, &layout, count, &libraries, local_symbols.len());
     if headers.len() > CODE_OFFSET {
         return Err("load commands overlap the executable text".into());
     }
@@ -293,10 +374,7 @@ pub(crate) fn link_with_symbols(
     // Executables that use their running build identity bind the complete
     // unsigned image. The UUID field is zero during the digest. Keep the
     // existing UUID for other executables to preserve archived artifact replay.
-    let uuid = if imports
-        .iter()
-        .any(|import| import.symbol == Import::DyldGetImageHeader.symbol().unwrap())
-    {
+    let uuid = if image_identity {
         sha256(&image)
     } else {
         sha256(&image[text.offset..proof.end()])
@@ -333,7 +411,15 @@ fn signed_field(value: i64, bits: u32) -> Check<u32> {
     Ok(value as u32 & ((1u32 << bits) - 1))
 }
 
-fn write_stub(bytes: &mut [u8], pc: usize, target: usize) -> Check<()> {
+fn write_stub(machine: &Machine, bytes: &mut [u8], pc: usize, target: usize) -> Check<()> {
+    if machine.cpu_type == AMD64.cpu_type {
+        // jmp qword ptr [rip + displacement]
+        let displacement = i32::try_from(target as i64 - (pc + 6) as i64)
+            .map_err(|_| "native branch or stub target is out of range")?;
+        bytes[..2].copy_from_slice(&[0xff, 0x25]);
+        bytes[2..6].copy_from_slice(&displacement.to_le_bytes());
+        return Ok(());
+    }
     // ADRP uses 4 KiB architectural pages independently of the OS VM page size.
     let pages = (target >> 12) as i64 - (pc >> 12) as i64;
     let delta = signed_field(pages, 21)?;
@@ -364,6 +450,7 @@ fn library_ordinal(libraries: &[Library], library: Library) -> usize {
 }
 
 fn chained_fixups(
+    machine: &Machine,
     imports: &[MachoImport<'_>],
     libraries: &[Library],
     got_offset: usize,
@@ -380,7 +467,7 @@ fn chained_fixups(
     starts.resize(starts.len().next_multiple_of(8), 0);
     if have_got {
         put_u32(&mut starts, 24); // starts-in-segment record size
-        put_u16(&mut starts, VM_PAGE_SIZE as u16);
+        put_u16(&mut starts, machine.page_size as u16);
         put_u16(&mut starts, 6); // DYLD_CHAINED_PTR_64_OFFSET
         put_u64(&mut starts, got_offset as u64);
         put_u32(&mut starts, 0); // max_valid_pointer, used only by 32-bit formats
@@ -513,6 +600,7 @@ fn symbol_table(
 }
 
 fn headers(
+    machine: &Machine,
     layout: &Layout,
     imports: usize,
     libraries: &[Library],
@@ -530,7 +618,7 @@ fn headers(
     let mut text_sections = vec![Section {
         name: "__text",
         region: layout.text,
-        alignment: 2,
+        alignment: machine.text_alignment,
         flags: INSTRUCTIONS,
         reserved1: 0,
         reserved2: 0,
@@ -539,10 +627,10 @@ fn headers(
         text_sections.push(Section {
             name: "__stubs",
             region: layout.stubs,
-            alignment: 2,
+            alignment: machine.stub_alignment,
             flags: INSTRUCTIONS | 8,
             reserved1: 0,
-            reserved2: STUB_SIZE as u32,
+            reserved2: machine.stub_size as u32,
         });
     }
     text_sections.push(Section {
@@ -578,10 +666,10 @@ fn headers(
         commands.push(segment_command(Segment {
             name: "__DATA_CONST",
             address: layout.got.address(),
-            vm_size: VM_PAGE_SIZE,
+            vm_size: layout.got.size.next_multiple_of(machine.page_size),
             file: Region {
                 offset: layout.got.offset,
-                size: VM_PAGE_SIZE,
+                size: layout.got.size.next_multiple_of(machine.page_size),
             },
             protection: 3,
             flags: 0x10,
@@ -596,7 +684,7 @@ fn headers(
     commands.push(segment_command(Segment {
         name: "__LINKEDIT",
         address: linkedit.address(),
-        vm_size: linkedit.size.next_multiple_of(VM_PAGE_SIZE),
+        vm_size: linkedit.size.next_multiple_of(machine.page_size),
         file: linkedit,
         protection: 1,
         flags: 0,
@@ -645,7 +733,7 @@ fn headers(
     commands.push(command(LC_UUID, &[0; 16]));
     commands.push(fields_command(
         LC_BUILD_VERSION,
-        &[1, 0x000b_0000, 0x000b_0000, 0],
+        &[1, machine.minimum_os, machine.minimum_os, 0],
     ));
     let mut entry = Vec::new();
     put_u64(&mut entry, layout.entry as u64);
@@ -666,8 +754,8 @@ fn headers(
         &mut output,
         &[
             0xfeed_facf,
-            0x0100_000c,
-            0,
+            machine.cpu_type,
+            machine.cpu_subtype,
             2,
             commands.len() as u32,
             commands.iter().map(Vec::len).sum::<usize>() as u32,
@@ -848,6 +936,9 @@ fn put_u64(output: &mut Vec<u8>, value: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const STUB_SIZE: usize = ARM64.stub_size;
+    const VM_PAGE_SIZE: usize = ARM64.page_size;
     use crate::asm::{ExternalCall, assemble};
 
     const PROOF: &[u8] = b"test build evidence";
@@ -856,7 +947,7 @@ mod tests {
     #[test]
     fn plans_images_beyond_the_former_whole_image_ceiling() {
         let evidence_size = 120 * 1024 * 1024 + 1;
-        let layout = input_layout(8, evidence_size, 3).unwrap();
+        let layout = input_layout(&ARM64, 8, evidence_size, 3).unwrap();
         assert_eq!(layout.text.size, 8);
         assert_eq!(layout.stubs.size, 3 * STUB_SIZE);
         assert_eq!(layout.proof.size, evidence_size);
@@ -875,11 +966,11 @@ mod tests {
             // link-edit offset would not fit the Mach-O load command.
             (4, u32::MAX as usize - CODE_OFFSET, 0),
         ] {
-            assert!(input_layout(code, proof, imports).is_err());
+            assert!(input_layout(&ARM64, code, proof, imports).is_err());
         }
         assert!(align(usize::MAX, VM_PAGE_SIZE).is_err());
         assert!(signature_size(usize::MAX).is_err());
-        assert_eq!(input_layout(4, 0, 0).unwrap().text.end(), CODE_OFFSET + 4);
+        assert_eq!(input_layout(&ARM64, 4, 0, 0).unwrap().text.end(), CODE_OFFSET + 4);
     }
 
     #[test]

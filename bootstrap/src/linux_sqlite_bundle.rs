@@ -74,7 +74,9 @@ pub(crate) fn approve_for_target(
             Some(AMD64_DIGESTS),
             "AMD64",
         ),
-        Target::DarwinArm64 => return Err("expected a Linux SQLite target".into()),
+        Target::DarwinArm64 | Target::DarwinAmd64 => {
+            return Err("expected a Linux SQLite target".into());
+        }
     };
     let metadata = root
         .symlink_metadata()
