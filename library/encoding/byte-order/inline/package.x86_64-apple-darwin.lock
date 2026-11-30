@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/byte-order/inline 6f8ee05c5fc30e8d88d7c8aaba50e1ec33f1a5838f901ee0b44f16c67b2fb6bd
+implemented-contract ByteOrder truss/encoding/byte-order 1.0.0 2bd40dd461ba3dc1cd1b2deef36b54e66bd33e462701de990265e1e6429636f1 51473c57eaf679bf319902d64a43fc7a8cc91f79205c8c5ccedf2d6026d3d974
+proof truss/encoding/byte-order 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

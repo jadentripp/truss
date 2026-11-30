@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package test/sqlite-cleanup/darwin 238a6a715de6052828ab0a844ddae930afa704a0a6c3160bc90c16b433706005
+implemented-contract SqliteCleanup test/sqlite-cleanup 1.0.0 37108ab5dce468a226ddcf768ac737edbd963e229a18227d3168c48a1278714b ecfa5c4c23933cf18aa83e91c5820ef6e9c60dbca400ecdac577311e050a102b
+proof test/sqlite-cleanup 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

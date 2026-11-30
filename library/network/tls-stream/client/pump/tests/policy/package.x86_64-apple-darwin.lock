@@ -1,0 +1,8 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package tls-client-pump-policy 0f8221a5223264d0605a8e5f15294578458cd7ac345e8c310ad1b6387f5f1e5b
+contract TlsClientPump truss/network/tls-stream/client/pump 1.0.0 a957b07718ab1cff761c952a9ecc922d363dfdbeb42088981b68f393ba74b3e2 fd011d9ed2070097a9bcb3dcd7dbea54c51d9619e6b3e64b22986510a50dc977
+provider TlsClientPump truss/network/tls-stream/client/pump/inline 1.0.0 3c14c2c202ea2901b6c195de6800d42cea72b69fdd27717e489f703798526a81 bb21594577204293ac438301d3603a548ade5bb1b0b780e48f4661367b457f6d
+dependency truss/network/tls-stream/client/pump/inline 1.0.0 implemented-contract TlsClientPump truss/network/tls-stream/client/pump 1.0.0 a957b07718ab1cff761c952a9ecc922d363dfdbeb42088981b68f393ba74b3e2 fd011d9ed2070097a9bcb3dcd7dbea54c51d9619e6b3e64b22986510a50dc977
+proof truss/network/tls-stream/client/pump 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
+proof truss/network/tls-stream/client/pump/inline 1.0.0 45f9c8259d03453df3dd250fae8c5b43e509fe9ba8fd36fccba0a303c455b903

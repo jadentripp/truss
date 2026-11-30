@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/heap/inline 1efcbcdf5f7cd39d3910c47342c1c6aab4359e42e69c574e7b7829f7f178b460
+implemented-contract Heap truss/collections/heap 1.0.0 c3a9c1ad84a4f3e6472fd5ca6250910b0d6b60f9814d930267d084462cb59e3b 5775c468c9de2ef00e13b5d8ccb7e77499081e1cb75eaf04b21f7372fc56fb57
+proof truss/collections/heap 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

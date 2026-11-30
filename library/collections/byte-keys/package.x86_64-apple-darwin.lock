@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/byte-keys 45af8a9bc9864e6111d92bee244b434b409756ceebf3b49a3cad037077d7adf0

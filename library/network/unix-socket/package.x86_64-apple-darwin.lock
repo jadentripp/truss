@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/unix-socket 51305f3cc567095408fb27fe1b7654a23f691296aa9bec13a4288e6403710b9b

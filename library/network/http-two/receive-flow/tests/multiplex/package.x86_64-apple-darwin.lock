@@ -1,0 +1,8 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package http-two-receive-multiplex 52b3b241d9680ffe1cc17f880fc72de350c6a9c2d80afbeb289950257667a015
+contract HttpTwoReceiveFlow truss/network/http-two/receive-flow 1.0.0 27355d20d153b7317de37f2dc71063c28aa3ee6e1c8ccd33a05e87b02d7668da 089b6d7e0264f40fb34f8a59bbbf3087a13bed95659088aa718cb1c9d7129f6a
+provider HttpTwoReceiveFlow truss/network/http-two/receive-flow/inline 1.0.0 f3ef7be1aaa9f8812c36382c27c8224563c8b24fb4e7d7adb05e526919822bf1 9fcc871fb081b9dc1a5c3f405507419cc9449b36c388622974439f7ef09fb3f4
+dependency truss/network/http-two/receive-flow/inline 1.0.0 implemented-contract HttpTwoReceiveFlow truss/network/http-two/receive-flow 1.0.0 27355d20d153b7317de37f2dc71063c28aa3ee6e1c8ccd33a05e87b02d7668da 089b6d7e0264f40fb34f8a59bbbf3087a13bed95659088aa718cb1c9d7129f6a
+proof truss/network/http-two/receive-flow 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
+proof truss/network/http-two/receive-flow/inline 1.0.0 096d3d57e02136c6a1a6c48f8913747f132b2cb03d829d1c0f3647a93fc04138

@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/compress/zlib 295eeef7456ae610904cf5e7913eda024001b147896218070ec4027677193bcf

@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/http-two/receive-flow/inline f3ef7be1aaa9f8812c36382c27c8224563c8b24fb4e7d7adb05e526919822bf1
+implemented-contract HttpTwoReceiveFlow truss/network/http-two/receive-flow 1.0.0 27355d20d153b7317de37f2dc71063c28aa3ee6e1c8ccd33a05e87b02d7668da 089b6d7e0264f40fb34f8a59bbbf3087a13bed95659088aa718cb1c9d7129f6a
+proof truss/network/http-two/receive-flow 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

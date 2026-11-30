@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/udp 86d6ffbb6b537e944909ab1c954128fe268df57093069564887d837f0056c32f

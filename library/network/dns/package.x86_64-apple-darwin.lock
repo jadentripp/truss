@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/dns 3cfe3dc242abe9a743d24c1655072add6b4554a623c360ddc583def1bcaa5750

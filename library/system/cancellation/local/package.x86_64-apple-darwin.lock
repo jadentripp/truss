@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/system/cancellation/local 5b4be2b82993cd0c408c6a893949e32acbca22ec7c63a967470a232cca1cc4d6
+implemented-contract LocalCancellation truss/system/cancellation 1.0.0 8bc23be081a240f5ab99b26fcf47239121368af27ab01eb732d4a744211a86d0 623ca94a0521bbb63658164c5496ccf80f2641aa883633475424725ce506c3c5
+proof truss/system/cancellation 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

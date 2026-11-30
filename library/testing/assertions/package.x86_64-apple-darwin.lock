@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/testing/assertions 9cb725387db5a594aa6676f19e94e0011f2baa65a6eac266a0d606fd25763177

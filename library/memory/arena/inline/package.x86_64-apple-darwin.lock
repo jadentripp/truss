@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/memory/arena/inline c98453fbd1e55a933370bfdff37b3a6aed336b5412d3a810d99861dfb1b99004
+implemented-contract Arena truss/memory/arena 1.0.0 c90b5157ea7bc6d82f5d535b594d9c154e2c60a4ab81756dfa520a1e603dc517 13d09384510db1e3f064a004e139f2fad29a09b2dabd26c9bb0b2deb604e1949
+proof truss/memory/arena 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

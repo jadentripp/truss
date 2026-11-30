@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/crypto/sha256-definition f704693144d0a3bcac40ff21927b2160455a19d3b9e287284b688b751b43d6f6

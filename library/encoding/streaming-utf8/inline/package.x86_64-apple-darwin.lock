@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/streaming-utf8/inline c6f59384a368653076bcc4c4dcbb08b4686172c2bb8847f3fdeadd5ad098f4e0
+implemented-contract StreamingUtf8 truss/encoding/streaming-utf8 1.0.0 b4983cd64d2f6a5eae4a70bbbbf00fe5f769e3aea8b46d8a418a1b9a32ec99d3 9bbe1eefbc9286531ee967dd1b54b0c5d12d7409516d24023c8b6169c0c013f0
+proof truss/encoding/streaming-utf8 1.0.0 fc0e2195c99ddff1e3377bff9b3ebad84106cf210d4fb0e938d934d3b0e9cd18

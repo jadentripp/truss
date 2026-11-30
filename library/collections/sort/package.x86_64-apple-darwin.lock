@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/sort c7507fb5b272c593b370377fdc538fa0c45fa0119c58c4cee4fee30c75fd5600

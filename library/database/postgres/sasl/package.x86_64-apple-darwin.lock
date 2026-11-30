@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/postgres/sasl 133f2c6bf1b5a98aa4653a0dee5f1a5ce659dad6fa9d443ef275f5c84ad8701f

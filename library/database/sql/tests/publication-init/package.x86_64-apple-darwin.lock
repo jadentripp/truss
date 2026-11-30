@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package probe/lifecycle/inline 881ece8ea12b08af12dab1b91b2ace66d92c61d77665b1ebebd91ec5ebc40fb6
+implemented-contract Lifecycle probe/lifecycle 1.0.0 7a90e1dec61326278899010fe1f8e1773c26d8125959ca9b527b32404fc15f69 e89d805be613d359e51f2b0a37199fbcde630f67a5c5578a6ce712cac16c645d
+proof probe/lifecycle 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

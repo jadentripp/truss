@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/journal-frame 8f22e6487dfe224829174c96060e8a217b86fdc7ee608c186a05b88ae0714b7b

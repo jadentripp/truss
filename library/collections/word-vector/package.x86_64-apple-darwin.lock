@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/word-vector b2e2306f230ea0f95c9362bf80bce3ea029ccd89ea4fd7c1e42e138616a24082

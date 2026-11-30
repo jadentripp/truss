@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/hash/adler32/inline 0596befcd6dfc4d14495232c193a93fd26b71fc896f3abc0277ca09ebfa582e6
+implemented-contract Adler32 truss/hash/adler32 1.0.0 a6b25dbc5bb17f15a63233d39a1f13333838718e1692af312c1199ac1fe4c46d cb3256994fefb9fe17e75134d001ac3760ce7accb5f7ef66003b5c32d734741f
+proof truss/hash/adler32 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

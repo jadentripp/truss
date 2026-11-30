@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/map/inline d4bfa27eac199944040c9dbfdfaf8d2f5137e39c063e7d2ef03af324c53f3aec
+implemented-contract Map truss/collections/map 1.0.0 8e8fb5522c504dafb1f305f9c4acec325cff5190121f7bfd4013a2be1b1c021b 2fe32b4d07987f53aed434d622e1b1bbaea9e4b4e23e79c16b6796bec983e2be
+proof truss/collections/map 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

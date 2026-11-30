@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/system/pipe baa1d8557cd319de09c71f890b7fd81aeae9cb49e9405020488bee68b6e32ca6

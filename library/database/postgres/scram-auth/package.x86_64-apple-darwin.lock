@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/postgres/scram-auth b708a4216512075b2e72574e0f076c662be4894b76b80c291747ccab47322d02

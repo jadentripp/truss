@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/scalar-keys/direct 7661e80c2b58782314b77a0b5728a9d80e8a723e3a62b62f81e9e51f40e4ec2c
+implemented-contract ScalarKeys truss/collections/scalar-keys 1.0.0 f092fe05dd8a96359621067b6762b364c6a53c0c019d2181e1c567ae41866e0b 36bbf5aad30f79bc368acfde09bc5cddddf1439e44d3d8b31e95b3086c7d61a8
+proof truss/collections/scalar-keys 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

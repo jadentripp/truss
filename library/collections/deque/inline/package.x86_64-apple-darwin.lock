@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/deque/inline e3070cb35e79fb76642bad807af33c5ff6cee80550a0be58c04fcbb31e16b3cc
+implemented-contract Deque truss/collections/deque 1.0.0 239cb16ca7bc78d8542d9187b2aeef1ed65ec3aa9c230a5cfc1d8f9dddf4aa34 69daa40f80664928086b6d5e871d0f7178576de491da1f7366c7e31af99c1c54
+proof truss/collections/deque 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

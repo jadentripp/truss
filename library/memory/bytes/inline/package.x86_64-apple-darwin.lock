@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/memory/bytes/inline df6bc5e6c3fabaff6c6d21a583c3a4f94cc0787e7ffb5fcae6111347d794efb7
+implemented-contract Bytes truss/memory/bytes 1.0.0 acabeebf665cbdbfb6f2a2c82104e57e487944df1b1b8657c8678232aeecbcb9 8c559553fb95c4a68950ccb17d3bfcfc08d69277bbbb88d83dec75def9362972
+proof truss/memory/bytes 1.0.0 6bb1af4856e5dcfb820d27b0c950e5e80c76ed1632e91c7267522996a9f1a5ae

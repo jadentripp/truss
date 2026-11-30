@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package example/word-store 8725a102474d4656508a0866c81746c2111b39b0ba8c6237d7bb8960a0d86427

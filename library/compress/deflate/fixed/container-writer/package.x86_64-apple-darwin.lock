@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/compress/deflate/fixed/container-writer 5051a55c0f942f3a942b91d1b28d2285ca1de44caf905d8517bb9af41b1236ca

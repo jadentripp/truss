@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/base64/inline 6c1a351e929d2f82259e50edf0dd603282afca2fffc0431eeb795debe7da068c
+implemented-contract Base64 truss/encoding/base64 1.0.0 59810924ae8c399271fdfd62190d2f782bc0f40288ecbc7e459193c029988b07 e5bc8e93bdf1564c1bfc2aeb2efb10fa51231cf7ef9d72c3db5f86adb0014c77
+proof truss/encoding/base64 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

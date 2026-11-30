@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/system/cancellation 8bc23be081a240f5ab99b26fcf47239121368af27ab01eb732d4a744211a86d0

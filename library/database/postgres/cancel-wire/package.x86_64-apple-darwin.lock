@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/postgres/cancel-wire 38dfddb7846c3e8b5a10f0509c4af0edc31e0a403f6dae12467f3dd827a45d0e

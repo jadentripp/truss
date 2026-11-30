@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/text/unicode/casefold 970463e38b5a202eb0accf5f9cd67d6400735e01b50fef6c3507abaaef2b2033

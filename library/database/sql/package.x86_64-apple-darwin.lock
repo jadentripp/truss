@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/sql 9b7d10024ccff29ceee7780a3f71ad6a7f35683abee25c1f261e45a57ebe1b49

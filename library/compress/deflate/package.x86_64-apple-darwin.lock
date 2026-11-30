@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/compress/deflate 9296becd8d8b1a5254d51a3f9a286fdba3afb311ce4acde6b2be776b8274490a

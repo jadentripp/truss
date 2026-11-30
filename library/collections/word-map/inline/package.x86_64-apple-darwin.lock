@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/word-map/inline f162d034179685ab662a7fdd0924a3a540fbcb7ff932a0e16d00eb6abc040e72
+implemented-contract WordMap truss/collections/word-map 1.0.0 03995dc9fae9e2350814d20149df543a4d88ac6439f1f96692d2a27e1227ae0e 501da7f34b5b04f4e272eeeeec142922bf7899573f76753d79167f20d47101b0
+proof truss/collections/word-map 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

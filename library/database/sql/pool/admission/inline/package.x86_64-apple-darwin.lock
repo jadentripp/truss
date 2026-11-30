@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/sql/pool/admission/inline 729df63f0d70ed24a20978ce9b2ebdf82f8d2443f724a60198a88d9fac9f972f
+implemented-contract SqlAdmission truss/database/sql/pool/admission 1.0.0 90925259c559239112d1963c0b3f7a77eb2df79552c249e8c0c8f1d9457b0ec5 122c4696ee8c3f55ee9dd163b0a8fe3e148f806e2e29247cfa200f3a62ffda99
+proof truss/database/sql/pool/admission 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

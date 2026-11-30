@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/text/unicode/normalization 19f49bc983ad31d4d9f17d929f12a4d4957a1382a6985ffcf11d297976c5a986

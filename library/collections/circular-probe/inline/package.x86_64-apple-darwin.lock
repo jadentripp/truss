@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/circular-probe/inline 275bcb6450b10056720461dbcc7e3bf6ad27e41541e512c7b6579eccbd4d8c8c
+implemented-contract CircularProbe truss/collections/circular-probe 1.0.0 07001e45a10993140481086911c6aa36f14b83062225cd9150009c283c06f4d6 1f4874d68aed09d0372b68ca97fa2139f98b8f58e4b9d6497d2f42f96945c687
+proof truss/collections/circular-probe 1.0.0 e784cc717ab5f6145b8e6b1647dd67e28b651712d6a568603cba3059320a399a

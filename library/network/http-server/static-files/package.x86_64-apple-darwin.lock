@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/http-server/static-files 20737cb99ad912235008a4df5c1bb8cbf8951e5d1f5c872ce86ef69e41b25b0c

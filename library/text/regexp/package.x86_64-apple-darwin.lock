@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/text/regexp 0766d0933d7b1db2e56e0fc874414462d23df13818989ed3ca45659e9dfb3cac

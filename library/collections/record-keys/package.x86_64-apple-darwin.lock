@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/record-keys 8b9066e3c01cb6a910531263d3b89607afc0691eef0c2e1eedbcae3d2a2492ef

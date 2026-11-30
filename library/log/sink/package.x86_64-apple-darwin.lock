@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/log/sink 41bbb0ad272a40c4b0c87303c97e1dda3aec45c0cab43cd270e2d735de0c4172

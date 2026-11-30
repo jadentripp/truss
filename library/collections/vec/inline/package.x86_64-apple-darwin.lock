@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/vec/inline 1625b8191fa0d852d6ddea69a7be3695cd3efac992023d4ae059569c8a7703ba
+implemented-contract Vec truss/collections/vec 1.0.0 3208cfed1800ad3d1b54f713e7c1684e66e71e09eda9a312ac1a2b9f50cf12e9 94191859817553853d433bff46b7b57e378a2164a62c6ca8285e8920cb85bbeb
+proof truss/collections/vec 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

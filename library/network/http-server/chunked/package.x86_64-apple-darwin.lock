@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/http-server/chunked 8db43585d741fc6a4cd76f69b91b8763007dc96fdb252315147c1ce283e47bee

@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/ip-address 84b2ee21d3e695b8423cea23e2169b12f134b449d2c2bf7e1204f8d6e5f9139b

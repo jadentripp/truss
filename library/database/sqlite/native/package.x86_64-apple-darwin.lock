@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/sqlite/native 26c44bf1fc28b2484844b67e853e3963e5fa86ed491b6881c0adb312a2da5fd9

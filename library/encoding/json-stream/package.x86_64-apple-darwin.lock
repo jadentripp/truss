@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/json-stream d432d12501ad1ae2efb87e6cce113db5f8226075a29c789ae59b1195d1b78633

@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/io/stream/inline 7e49a812eed56d9b4a2f3a00cd2463622455a6c57cf38ce117f4bd5b2d615737
+implemented-contract Stream truss/io/stream 1.0.0 dcf7df3315b02943f569df5c95c2891fe4aef40c7b462d78367796ace4f13c6a b8f1aa223b5979b220481e41136555f3319b6e9259f4f5df9c49e576eb49dc22
+proof truss/io/stream 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

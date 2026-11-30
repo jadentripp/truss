@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/system/clock/manual/inline c1c10cf58f5aee6dee98bcbfdfdbbfe9e62766b9dd276b24765655c392154d46
+implemented-contract ManualClock truss/system/clock/manual 1.0.0 b26507f37870dae0345d13c6fb4cdd768dd4875829e040b7d664a1e6a3478686 4fbcf5ca5ece1063298975f475721e13092bfc1d67ad33b6e6b1b7e80853ecfd
+proof truss/system/clock/manual 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

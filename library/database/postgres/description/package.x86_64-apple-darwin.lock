@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/postgres/description 37788f68090498ca6a1c7b1c08cc0564cfaaf8ba2d9fa9056bee0350f85ea6b2

@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/compress/zlib/reader 5547bf97446c814c6f58fb17a9dc4ef2af01543933459d4a6dd7e8b612b1870a

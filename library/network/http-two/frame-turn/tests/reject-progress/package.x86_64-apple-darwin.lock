@@ -1,0 +1,13 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package h2-frame-turn-reject-progress f511bd243df2c95ac404b9b0a6832b94740d91b08c622d4d8fa4a78d66600325
+contract HttpTwoFrameTurn truss/network/http-two/frame-turn 1.0.0 7c25568523cb176c1c015daf0081f29013be1dfdd986c1713a57649d548a77a1 da4af0be4a7264fe98768de426fa3f5eba4fba1a9f689a5c50df25aa9e01700e
+provider HttpTwoFrameTurn truss/network/http-two/frame-turn/inline 1.0.0 400d705867dd20d096e08a7542e4b81e6fb550ce46dc168aef30b3f43c6fdeb8 e0562a5e32dd738f66f58ac7d7718d2ce9a734675ea4e147278c0178386cc3e6
+dependency truss/network/http-two/frame-turn/inline 1.0.0 contract HttpTwo truss/network/http-two 1.0.0 3136ba886a561b592dc9daa99144767ed7d070baee454d963a197c135bad3b31 9150571939ec6ad9ee4bb13efc1a63b56eb67ec0328bafa792115585f9e6edd6
+dependency truss/network/http-two/frame-turn/inline 1.0.0 provider HttpTwo truss/network/http-two/inline 1.0.0 c872d7a5ff61d83b39a238e152db3a4b73bf3c474f39413bb707246e8a100b7e e079fa2a1a6cf46cea7fda8885356d0f4d2d4d4bda063999e964a5580c7b6992
+dependency truss/network/http-two/frame-turn/inline 1.0.0 implemented-contract HttpTwoFrameTurn truss/network/http-two/frame-turn 1.0.0 7c25568523cb176c1c015daf0081f29013be1dfdd986c1713a57649d548a77a1 da4af0be4a7264fe98768de426fa3f5eba4fba1a9f689a5c50df25aa9e01700e
+dependency truss/network/http-two/inline 1.0.0 implemented-contract HttpTwo truss/network/http-two 1.0.0 3136ba886a561b592dc9daa99144767ed7d070baee454d963a197c135bad3b31 9150571939ec6ad9ee4bb13efc1a63b56eb67ec0328bafa792115585f9e6edd6
+proof truss/network/http-two 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
+proof truss/network/http-two/frame-turn 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
+proof truss/network/http-two/frame-turn/inline 1.0.0 3b7b81036616adfb641c329d56457c532e5ef7d2fe28022289755c803b70bf54
+proof truss/network/http-two/inline 1.0.0 1aa777e441269bcfa740b2481d1f01f92a4a0902ceaa4f58a7a44526f71f4f8f

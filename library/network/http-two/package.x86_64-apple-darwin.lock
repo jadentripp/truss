@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/http-two 3136ba886a561b592dc9daa99144767ed7d070baee454d963a197c135bad3b31

@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/record-keys/packed fce8702a56843b5028f6393b8215ab7f2863ed5cfadb78e6626038a106f7a2e7
+implemented-contract RecordKeys truss/collections/record-keys 1.0.0 8b9066e3c01cb6a910531263d3b89607afc0691eef0c2e1eedbcae3d2a2492ef b590944a3eba296149a8ff5f9b6048d742ff50928c42c63ec6297a05120c6bd3
+proof truss/collections/record-keys 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

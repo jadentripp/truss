@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/crypto/random 50c15c7c338c3d8a21289c5a9c19ddf54074bfe4e80a79707402929349b9994f

@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/tls-stream/client/pump a957b07718ab1cff761c952a9ecc922d363dfdbeb42088981b68f393ba74b3e2

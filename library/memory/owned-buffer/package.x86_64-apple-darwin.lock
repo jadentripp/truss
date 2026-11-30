@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/memory/owned-buffer 617bcb3f229202ba172a0551b71e94623b4001ee5915997229de3ae332431006

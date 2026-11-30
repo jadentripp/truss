@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/io/byte-transfer/inline 4f33358aaa813eda1d43ab8be72a5362b2578fea787d7817efdecfd156eb1d61
+implemented-contract ByteTransfer truss/io/byte-transfer 1.0.0 8f72ceb2ef1d55acb4c5afc0f22f4be2f365f8f9004da6f4f22194c6ec018641 bb043ecb13acf56e796232571990e2222c2a650f749b5d352a862de321ad3add
+proof truss/io/byte-transfer 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

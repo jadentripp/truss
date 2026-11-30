@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/sql/pool/owned 59e5933bc0c988deb4f1cf0b5dac028628c53e87dba926fd03ab25d80f9b88ba

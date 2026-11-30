@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/poll/inline c402b30730b6a4818afbb90882affa2a978482e12ada1350f168a0a7a7bc1060
+implemented-contract PollSlots truss/network/poll 1.0.0 88d9a43d7c2794179ec882a2a176ea4fd87d3382b6ca3a0e3a1213b0d49b6f40 f9e7645adf19214264cd6119642fb93a151667c89bad1fda26cbc2eb9efbf2f9
+proof truss/network/poll 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

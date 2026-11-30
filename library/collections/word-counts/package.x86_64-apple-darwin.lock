@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/word-counts 50961055e732cd85c6df283b335f054f94e3dbadabf4c56accf7360e48ce91df

@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/tls-stream/reactor/schedule a77e89038fc9e4b589655490c2afe21e194822f84e80fbb33048463e13c903be

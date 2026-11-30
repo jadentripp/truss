@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/io/rooted-files/path/inline 6acea69fa736547b202442c699e1e96ecbd80075f13c93e0b836fdbce02ba492
+implemented-contract RelativePath truss/io/rooted-files/path 1.0.0 30af0d07a963ed777c73595b45e87709a3a801911e523d9a51d140bcea43a450 205ee0ed4ada63ecf7b0993eaacc281d076ee10bfae3c28a367985c90767260c
+proof truss/io/rooted-files/path 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

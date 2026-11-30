@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/sql/pool/inline 2c645614f5f9f1fb99420cad8e1a4d16b459cadba78a0e3e7fb9c51b12d86a32
+implemented-contract SqlPool truss/database/sql/pool 1.0.0 d486b7afde1f4863dbdeabbcc867b31bd613ba2135cc0d67c36b6a9b5803985e e9ce7b735ed431daa41c0a137a6c6180b342050610e4e1251d0e82df96139f21
+proof truss/database/sql/pool 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

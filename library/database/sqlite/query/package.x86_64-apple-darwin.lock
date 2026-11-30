@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/database/sqlite/query 7528404c7e8e89878ec296bafa675a0d67d0f18bf57a972e208399fdf1e19d8c

@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/compress/deflate/fixed/inline 67b4cf30fa16b515bc87085d1a67f37450aa935de7ed4fe34ccdcdfa80a21eb6
+implemented-contract DeflateFixed truss/compress/deflate/fixed 1.0.0 3c73e07bff42840335e011b9137b8d20fd5edefc30a36744b539564bc3401cdf 6c76073ab3a51391b56b60e7fc47c9878b4019e86baa2636c3f413ed52c5a18d
+proof truss/compress/deflate/fixed 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

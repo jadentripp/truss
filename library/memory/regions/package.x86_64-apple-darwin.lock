@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/memory/regions c027a86e735de09c0363148fd7a1284e11e08a283206edd8dd9539a5081bcd37

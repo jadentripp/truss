@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package test/linux-sqlite-dynamic 4b27048f0ef27edb7c8974c135183b414edb24e3de42e553f2ae12b8193a4e9a

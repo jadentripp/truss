@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/varint/inline 7900cc8141112b70057ef5431b9732c4c6a82a9ea8061ec211f6f2976a404ed0
+implemented-contract Varint truss/encoding/varint 1.0.0 6e91b4a38c36d1390452f675cc903e0aed3b05d24794b5f60d079cfc13818cc0 c6762f52227ab8ef7b935c54b96b601e01bb9fa402cd4434920b89f9f9bc4b62
+proof truss/encoding/varint 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/csv 4cf0851e27e0546ccabe5a38f0b86dd3efa0b95f37cecde3bd1343fa55c8a56a

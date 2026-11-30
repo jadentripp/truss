@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/network/url/inline 1f64fe462cf3b6c0dd1f815fc16f513e099b921c347bc9e1b17d0f26297c7c9f
+implemented-contract Url truss/network/url 1.0.0 aa4283c5bc79b140d9b8453b86e29ad6f927b8cb855318ff97e8cdcd494a4ec6 e197370194b677104068e2508b3ce30da9a36ee51fa3c7cefeb289f8fe2a7152
+proof truss/network/url 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

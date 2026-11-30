@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/io/buffered-bytes 9417a492e8dd88c2e0716f21fdbaa63058b31a7d917787ad13fe356eaf13ad6e

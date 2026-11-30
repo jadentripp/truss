@@ -1,0 +1,3 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/collections/byte-map aaeec6fc184c7683753679a09cac9d3aceb18079b23ce286fb1cba6d198a9940

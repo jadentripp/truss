@@ -1,0 +1,5 @@
+truss-bootstrap-lock-v2
+target x86_64-apple-darwin
+package truss/encoding/numbers/inline 518ea980f90bb7d209cae6c1a26336ad7033399092d27268d3b7d458c6642f4a
+implemented-contract Numbers truss/encoding/numbers 1.0.0 bc8a450ccc2fb881d9f20705a7df312dde001bb134264e668496e13949b36295 05173af7d6b84d70abce97242df6c9393c08f2661864bfe55a89cb0537eed288
+proof truss/encoding/numbers 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
