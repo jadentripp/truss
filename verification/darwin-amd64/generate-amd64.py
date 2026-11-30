@@ -119,6 +119,13 @@ def host_bindings():
     return bindings
 
 
+def shared_imports():
+    """Map each loader symbol of the ARM64 image to that image's import ID."""
+    text = (ROOT / "compiler/macho.truss").read_text()
+    names = re.search(r'let names = "((?:_|\\0)[^"]*)"', text).group(1)
+    return {name: index for index, name in enumerate(names.split("\\0"), 1) if name}
+
+
 def render_truss(entries):
     bindings = host_bindings()
     unbound = [name for name, _, _ in entries
@@ -172,6 +179,13 @@ def render_truss(entries):
     lines += ["// The MACHO_* library bit of an import, or zero for libSystem.",
               "function darwin_amd64_import_library(id: UnsignedWord) -> UnsignedWord {"]
     lines += table("libraries", libraries, "DARWIN_AMD64_IMPORT_ROWS", "id")
+    shared = shared_imports()
+    # The 64-bit inode variant of fstat carries the assumption of fstat.
+    assumptions = [0] + [shared.get(symbol.split("$")[0], 0) for symbol in symbols]
+    lines += ["// The ARM64 image's import ID for the same loader symbol, which selects its",
+              "// assumption suffix, or zero for a symbol that only this image binds.",
+              "function darwin_amd64_import_assumption(id: UnsignedWord) -> UnsignedWord {"]
+    lines += table("assumptions", assumptions, "DARWIN_AMD64_IMPORT_ROWS", "id")
     names = "".join(symbol + "\\0" for symbol in symbols)
     lines += ["// NUL-terminated loader symbols in import ID order.",
               "function darwin_amd64_import_names(output: &mutable Slice<UInt8>) -> UnsignedWord",

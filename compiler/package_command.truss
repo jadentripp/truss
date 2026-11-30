@@ -1146,7 +1146,7 @@ function package_build_image(words: &Slice<UnsignedWord>, length: UnsignedWord, 
     effects { host_io, read(words), read(identities), read(source), write_stderr } {
     let triple = resolution_target_triple(native)
     let profile = package_elf_profile(native)
-    if triple == Amd64DarwinTarget { return build_sized_amd64_macho(words, length, identities) }
+    if triple == Amd64DarwinTarget { return build_sized_amd64_macho(words, length, identities, source) }
     if triple == Amd64LinuxTarget {
         if native_elf_tls_profile(profile) { return build_sized_amd64_tls(words, length, identities, profile) }
         if profile != 0 {

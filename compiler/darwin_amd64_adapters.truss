@@ -231,6 +231,21 @@ function darwin_amd64_import_library(id: UnsignedWord) -> UnsignedWord {
     libraries[id]
 }
 
+// The ARM64 image's import ID for the same loader symbol, which selects its
+// assumption suffix, or zero for a symbol that only this image binds.
+function darwin_amd64_import_assumption(id: UnsignedWord) -> UnsignedWord {
+    let assumptions: [UnsignedWord; DARWIN_AMD64_IMPORT_ROWS] = [
+        0, 64, 63, 65, 79, 69, 76, 77, 71, 75, 74, 70, 78, 66, 68, 67,
+        13, 14, 17, 85, 18, 80, 35, 22, 20, 30, 5, 47, 11, 27, 33, 73,
+        55, 40, 45, 46, 54, 12, 1, 105, 81, 36, 37, 23, 48, 32, 34, 21,
+        72, 10, 7, 28, 29, 6, 82, 51, 53, 52, 104, 31, 15, 123, 124, 122,
+        43, 0, 0, 0, 49, 50, 118, 2, 44, 4, 24, 117, 8, 83, 25, 116,
+        26, 42, 39, 38, 119, 19, 98, 93, 92, 91, 97, 89, 100, 101, 94, 96,
+        99, 95, 88, 103, 102, 86, 87, 90, 41, 126, 127, 125, 9, 84, 16, 3,
+    ]
+    assumptions[id]
+}
+
 // NUL-terminated loader symbols in import ID order.
 function darwin_amd64_import_names(output: &mutable Slice<UInt8>) -> UnsignedWord
     effects { write(output) } {
