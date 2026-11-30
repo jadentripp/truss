@@ -1,0 +1,607 @@
+// Copyright Bret Taylor
+
+// Link checked amd64 machine code and the reached host adapters into a signed
+// x86-64 Mach-O executable. The loader binds each audited host function
+// through a GOT slot, as it does for the ARM64 image. File offsets are bytes.
+const MACHO_AMD64_PAGE: UnsignedWord = 4096
+const MACHO_AMD64_STUB_BYTES: UnsignedWord = 6
+const MACHO_AMD64_ENTRY_BYTES: UnsignedWord = 14
+// The host profile of the amd64 encoder that selects these adapters.
+const AMD64_DARWIN_PROFILE: UnsignedWord = 1
+// A host site flag that selects the SysV adapter call. The low bits hold the
+// width of the result.
+const AMD64_DARWIN_SITE: UnsignedWord = 4294967296
+// Import IDs start at one, so their table has one unused leading row.
+const MACHO_AMD64_ORDER_ROWS: UnsignedWord = DARWIN_AMD64_IMPORTS + 1
+const MACHO_AMD64_EVIDENCE_CAPACITY: UnsignedWord = 24 + DARWIN_AMD64_IMPORTS * MACHO_ASSUMPTION_BYTES + 76
+
+function darwin_amd64_host_site(words: &Slice<UnsignedWord>, at: UnsignedWord)
+    -> Amd64HostSite effects { read(words) } {
+    let operation = words[at]
+    let binding = words[at + 1]
+    let arguments = words[at + 2]
+    let result = words[at + 3]
+    let invalid = Amd64HostSite { slot: 0, flags: 0 }
+    if operation == 12 or operation == 26 {
+        if binding != 0 or arguments != 0 or result != 0 { return invalid }
+        let slot = if operation == 12 { DARWIN_AMD64_BYTE_WRITE } else { DARWIN_AMD64_BYTE_WRITE_ERROR }
+        return Amd64HostSite { slot: slot, flags: AMD64_DARWIN_SITE }
+    }
+    if operation != 37 or result > 2 or arguments > 8 { return invalid }
+    let signature = native_host_signature(binding)
+    if signature.result == 0 or arguments != host_register_count(&signature)
+        or result != host_value_words(signature.result) { return invalid }
+    let slot = darwin_amd64_slot(binding)
+    if slot == 0 { return invalid }
+    Amd64HostSite { slot: slot, flags: AMD64_DARWIN_SITE + signature.result }
+}
+
+function darwin_amd64_register(word: UnsignedWord) -> UnsignedWord {
+    let registers: [UnsignedWord; 6] = [7, 6, 2, 1, 8, 9] // RDI, RSI, RDX, RCX, R8, R9
+    registers[word]
+}
+
+// Call an adapter with the SysV convention. The checked argument words sit in
+// 16-byte operand slots with the last argument on top. Words beyond the sixth
+// travel in an aligned outgoing area beneath the return address.
+function amd64_emit_darwin_host(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,
+    host: &Amd64HostSite, operation: UnsignedWord, arguments: UnsignedWord, result: UnsignedWord,
+) -> UnsignedWord effects { write(code), read(out), write(out), read(host) } {
+    if operation == 12 or operation == 26 {
+        amd64_rsp_load(code, out, 7, 0)
+        let byte_site = out.position
+        amd64_put(code, out, 5, 232)
+        amd64_drop_arguments(code, out, 1)
+        return byte_site
+    }
+    let stacked = if arguments > 6 { arguments - 6 } else { 0 }
+    let outgoing = 8 * (stacked + stacked modulo 2)
+    if stacked modulo 2 == 1 { amd64_put(code, out, 4, 149717832) } // sub rsp, 8
+    let mutable pushed: UnsignedWord = 8 * (stacked modulo 2)
+    let mutable index = arguments
+    while index > 6 {
+        index = index - 1
+        amd64_put(code, out, 3, 2405631) // push qword [rsp + disp32]
+        amd64_put(code, out, 4, 16 * (arguments - index - 1) + pushed)
+        pushed = pushed + 8
+    }
+    index = 0
+    while index < arguments and index < 6 {
+        amd64_rsp_load(code, out, darwin_amd64_register(index), 16 * (arguments - index - 1) + outgoing)
+        index = index + 1
+    }
+    let site = out.position
+    amd64_put(code, out, 5, 232) // E8 rel32, resolved after the adapters are placed.
+    // The SysV ABI leaves the bits above a narrow result undefined.
+    let width = host.flags - AMD64_DARWIN_SITE
+    if width == 32 { amd64_put(code, out, 2, 49289) } // mov eax, eax
+    if width == 8 { amd64_put(code, out, 3, 12629519) } // movzx eax, al
+    if outgoing != 0 {
+        amd64_put(code, out, 3, 12878152) // add rsp, outgoing extent
+        amd64_put(code, out, 4, outgoing)
+    }
+    amd64_drop_arguments(code, out, arguments)
+    amd64_push_results(code, out, result)
+    site
+}
+
+// Relocations use starts relative to the appended adapter region. The first
+// row carries the profile, as the scoped ELF plans do.
+function darwin_amd64_plan(used: &Slice<UInt8>, starts: &mutable Slice<UnsignedWord>)
+    -> UnsignedWord effects { read(used), write(starts) } {
+    if used.len != DARWIN_AMD64_SLOTS or starts.len != DARWIN_AMD64_SLOTS or used[0] != 0 { return FILE_FAILURE }
+    starts[0] = AMD64_DARWIN_PROFILE
+    let mutable at: UnsignedWord = 0
+    let mutable slot: UnsignedWord = 1
+    while slot < used.len {
+        if used[slot] > 1 { return FILE_FAILURE }
+        starts[slot] = if used[slot] == 1 { at } else { FILE_FAILURE }
+        if used[slot] == 1 { at = at + darwin_amd64_extent(slot) }
+        slot = slot + 1
+    }
+    at
+}
+
+function darwin_amd64_write(used: &Slice<UInt8>, output: &mutable Slice<UInt8>)
+    -> UnsignedWord effects { read(used), write(output) } {
+    let mutable at: UnsignedWord = 0
+    let mutable slot: UnsignedWord = 1
+    while slot < used.len {
+        if used[slot] == 1 {
+            at = darwin_amd64_append(slot, output, at)
+            if at == FILE_FAILURE { return FILE_FAILURE }
+        }
+        slot = slot + 1
+    }
+    at
+}
+
+// Mark the imports that the used adapters reach and number them in symbol
+// order. `order[id]` becomes the GOT index plus one, or zero.
+function macho_amd64_select(used: &Slice<UInt8>, order: &mutable Slice<UnsignedWord>, names: &Slice<UInt8>)
+    -> MachoImports effects { read(used), read(order), write(order), read(names) } {
+    let mutable slot: UnsignedWord = 1
+    while slot < used.len {
+        if used[slot] == 1 {
+            let mutable row = darwin_amd64_first_call(slot)
+            let end = darwin_amd64_first_call(slot + 1)
+            while row < end {
+                order[darwin_amd64_call_import(row)] = 1
+                row = row + 1
+            }
+        }
+        slot = slot + 1
+    }
+    let mutable count: UnsignedWord = 0
+    let mutable name_bytes: UnsignedWord = 0
+    let mutable libraries: UnsignedWord = 0
+    let mutable start: UnsignedWord = 0
+    let mutable id: UnsignedWord = 1
+    while id <= DARWIN_AMD64_IMPORTS {
+        let mutable end = start
+        while names[end] != 0 { end = end + 1 }
+        if order[id] != 0 {
+            count = count + 1
+            order[id] = count
+            name_bytes = name_bytes + end + 1 - start
+            libraries = bitwise_or(libraries, darwin_amd64_import_library(id))
+        }
+        start = end + 1
+        id = id + 1
+    }
+    MachoImports { count: count, name_bytes: name_bytes, libraries: libraries }
+}
+
+function macho_amd64_library_ordinal(library: UnsignedWord, libraries: UnsignedWord) -> UnsignedWord {
+    if library == 0 { return 1 }
+    let foundation: UnsignedWord = if library > MACHO_CORE_FOUNDATION and bitwise_and(libraries, MACHO_CORE_FOUNDATION) != 0 { 1 } else { 0 }
+    let security: UnsignedWord = if library > MACHO_SECURITY and bitwise_and(libraries, MACHO_SECURITY) != 0 { 1 } else { 0 }
+    let sqlite: UnsignedWord = if library > MACHO_LIBSQLITE3 and bitwise_and(libraries, MACHO_LIBSQLITE3) != 0 { 1 } else { 0 }
+    2 + foundation + security + sqlite
+}
+
+// TRUSSE v1. Tag 1 names the loader assumption of each bound host symbol.
+// Tag 2 records the package lock and root source digests with no ranges.
+function macho_amd64_evidence(
+    output: &mutable Slice<UInt8>, names: &Slice<UInt8>, order: &Slice<UnsignedWord>,
+    count: UnsignedWord, identities: &Slice<UInt8>,
+) -> UnsignedWord effects { write(output), read(names), read(order), read(identities) } {
+    let system = "darwin.libSystem."
+    let foundation = "darwin.CoreFoundation."
+    let security = "darwin.Security."
+    let sqlite = "darwin.libsqlite3."
+    let engine = "darwin.libtruss-tls-engine."
+    let revision = ".v1"
+    let mutable records: UnsignedWord = 0
+    let mutable end: UnsignedWord = 12
+    if count != 0 {
+        macho_le32(output, 12, 1)
+        macho_le32(output, 20, count)
+        end = 24
+        let mutable start: UnsignedWord = 0
+        let mutable id: UnsignedWord = 1
+        while id <= DARWIN_AMD64_IMPORTS {
+            let mutable name_end = start
+            while names[name_end] != 0 { name_end = name_end + 1 }
+            if order[id] != 0 {
+                let library = darwin_amd64_import_library(id)
+                let text = end + 4
+                let prefix = if library == MACHO_CORE_FOUNDATION { filesystem_append(output, text, &foundation, 0, foundation.len) }
+                    else if library == MACHO_SECURITY { filesystem_append(output, text, &security, 0, security.len) }
+                    else if library == MACHO_LIBSQLITE3 { filesystem_append(output, text, &sqlite, 0, sqlite.len) }
+                    else if library == MACHO_LIBTLS_ENGINE { filesystem_append(output, text, &engine, 0, engine.len) }
+                    else { filesystem_append(output, text, &system, 0, system.len) }
+                if prefix == FILE_FAILURE { return 0 }
+                // The assumption omits the symbol's leading underscore.
+                let name = filesystem_append(output, prefix, names, start + 1, name_end - start - 1)
+                if name == FILE_FAILURE { return 0 }
+                let finished = filesystem_append(output, name, &revision, 0, revision.len)
+                if finished == FILE_FAILURE { return 0 }
+                macho_le32(output, end, finished - text)
+                end = finished
+            }
+            start = name_end + 1
+            id = id + 1
+        }
+        macho_le32(output, 16, end - 20)
+        records = 1
+    }
+    if identities.len == 64 {
+        if end + 76 > output.len { return 0 }
+        macho_le32(output, end, 2)
+        macho_le32(output, end + 4, 68)
+        macho_copy(output, end + 8, identities, 0, 64)
+        end = end + 76
+        records = records + 1
+    }
+    macho_evidence_header(output, records)
+    end
+}
+
+function macho_amd64_linkedit(text: &MachoText, usage: &MachoImports) -> MachoLinkEdit
+    effects { read(text), read(usage) }
+{
+    let fixups = if usage.count == 0 { text.end } else { text.end + MACHO_AMD64_PAGE }
+    let fixup_size = if usage.count == 0 { 56 }
+        else { macho_round(80 + usage.count * 4 + usage.name_bytes, 8) }
+    let exports = fixups + fixup_size
+    let export_size = macho_round(40 + macho_uleb_size(text.entry), 8)
+    let symbols = exports + export_size
+    let indirect = symbols + 16 * (2 + usage.count)
+    let strings = indirect + 8 * usage.count
+    let string_size = macho_round(28 + usage.name_bytes, 8)
+    let signature = macho_round(strings + string_size, 16)
+    let signature_size = macho_round(124 + 32 * macho_sign_pages(signature), 8)
+    MachoLinkEdit {
+        fixups: fixups, exports: exports, symbols: symbols, indirect: indirect,
+        strings: strings, string_size: string_size,
+        signature: signature, signature_size: signature_size,
+    }
+}
+
+// Write the stubs, the chained GOT binds, the import table, and the
+// undefined symbols. All four follow the import order.
+function macho_amd64_write_imports(
+    image: &mutable Slice<UInt8>, text: &MachoText, tables: &MachoLinkEdit,
+    names: &Slice<UInt8>, order: &Slice<UnsignedWord>,
+) -> () effects { write(image), read(text), read(tables), read(names), read(order) } {
+    let at = tables.fixups
+    let starts = at + 32
+    let table = if text.binding_count == 0 { at + 48 } else { at + 80 }
+    let pool = table + 4 * text.binding_count
+    macho_le32(image, at + 4, starts - at)
+    macho_le32(image, at + 8, table - at)
+    macho_le32(image, at + 12, pool - at)
+    macho_le32(image, at + 16, text.binding_count)
+    macho_le32(image, at + 20, 1) // DYLD_CHAINED_IMPORT
+    image[tables.strings] = ' '
+    macho_string(image, tables.strings + 2, &"__mh_execute_header")
+    macho_string(image, tables.strings + 22, &"_main")
+    macho_le32(image, tables.symbols, 2)
+    image[tables.symbols + 4] = 15 // external definition in the first section
+    image[tables.symbols + 5] = 1
+    macho_le16(image, tables.symbols + 6, 16)
+    macho_le64(image, tables.symbols + 8, MACHO_VM_BASE)
+    macho_le32(image, tables.symbols + 16, 22)
+    image[tables.symbols + 20] = 15
+    image[tables.symbols + 21] = 1
+    macho_le64(image, tables.symbols + 24, MACHO_VM_BASE + text.entry)
+    if text.binding_count == 0 {
+        macho_le32(image, starts, 3)
+        return
+    }
+    macho_le32(image, starts, 4)
+    macho_le32(image, starts + 12, 24)
+    macho_le32(image, starts + 24, 24)
+    macho_le16(image, starts + 28, MACHO_AMD64_PAGE)
+    macho_le16(image, starts + 30, 6) // DYLD_CHAINED_PTR_64_OFFSET
+    macho_le64(image, starts + 32, text.end)
+    macho_le16(image, starts + 44, 1)
+
+    let mutable start: UnsignedWord = 0
+    let mutable name_at: UnsignedWord = 0
+    let mutable id: UnsignedWord = 1
+    while id <= DARWIN_AMD64_IMPORTS {
+        let mutable end = start
+        while names[end] != 0 { end = end + 1 }
+        let size = end + 1 - start
+        if order[id] != 0 {
+            let index = order[id] - 1
+            let stub = text.stubs + index * MACHO_AMD64_STUB_BYTES
+            let slot = text.end + index * 8
+            image[stub] = 255 // jmp qword [rip + rel32]
+            image[stub + 1] = 37
+            macho_le32(image, stub + 2, slot - stub - 6)
+            // A DYLD_CHAINED_PTR_64_OFFSET bind, with two four-byte strides
+            // between contiguous 64-bit slots.
+            let next = if index + 1 < text.binding_count { 4503599627370496 } else { 0 }
+            macho_le64(image, slot, 9223372036854775808 + next + index)
+
+            // Bit eight (weak import) is zero.
+            let library = macho_amd64_library_ordinal(darwin_amd64_import_library(id), text.libraries)
+            macho_le32(image, table + index * 4, library + name_at * 512)
+            macho_copy(image, pool + name_at, names, start, size)
+
+            let number = index + 2
+            let symbol = tables.symbols + number * 16
+            macho_le32(image, symbol, 28 + name_at)
+            image[symbol + 4] = 1 // external undefined symbol
+            macho_le16(image, symbol + 6, 256 * library)
+            macho_le32(image, tables.indirect + 4 * index, number)
+            macho_le32(image, tables.indirect + 4 * (text.binding_count + index), number)
+            macho_copy(image, tables.strings + 28 + name_at, names, start, size)
+            name_at = name_at + size
+        }
+        start = end + 1
+        id = id + 1
+    }
+}
+
+function macho_amd64_write_header(
+    image: &mutable Slice<UInt8>, text: &MachoText, tables: &MachoLinkEdit,
+) -> UnsignedWord effects { write(image), read(text), read(tables) } {
+    let pagezero = MachoSegment {
+        address: 0, vm_size: MACHO_VM_BASE, file: 0, file_size: 0,
+        protection: 0, sections: 0, flags: 0,
+    }
+    macho_segment(image, 32, &"__PAGEZERO", &pagezero)
+
+    let has_imports = text.binding_count != 0
+    let section_count = if has_imports { 3 } else { 2 }
+    let executable = MachoSegment {
+        address: MACHO_VM_BASE, vm_size: text.end, file: 0, file_size: text.end,
+        protection: 5, sections: section_count, flags: 0,
+    }
+    macho_segment(image, 104, &"__TEXT", &executable)
+    let code = MachoSection {
+        file: MACHO_CODE_OFFSET, size: text.size, alignment: 0, flags: 2147484672,
+        indirect: 0, element_size: 0,
+    }
+    macho_section(image, 176, &"__text", &"__TEXT", &code)
+    let mutable cursor: UnsignedWord = 256
+    if has_imports {
+        let stubs = MachoSection {
+            file: text.stubs, size: text.binding_count * MACHO_AMD64_STUB_BYTES,
+            alignment: 0, flags: 2147484680, indirect: 0, element_size: MACHO_AMD64_STUB_BYTES,
+        }
+        macho_section(image, cursor, &"__stubs", &"__TEXT", &stubs)
+        cursor = cursor + 80
+    }
+    let evidence = MachoSection {
+        file: text.evidence, size: text.evidence_size, alignment: 0, flags: 0, indirect: 0, element_size: 0,
+    }
+    macho_section(image, cursor, &"__trussproof", &"__TEXT", &evidence)
+    cursor = cursor + 80
+
+    if has_imports {
+        let data = MachoSegment {
+            address: MACHO_VM_BASE + text.end, vm_size: MACHO_AMD64_PAGE,
+            file: text.end, file_size: MACHO_AMD64_PAGE, protection: 3, sections: 1, flags: 16,
+        }
+        macho_segment(image, cursor, &"__DATA_CONST", &data)
+        let got = MachoSection {
+            file: text.end, size: text.binding_count * 8,
+            alignment: 3, flags: 6, indirect: text.binding_count, element_size: 0,
+        }
+        macho_section(image, cursor + 72, &"__got", &"__DATA_CONST", &got)
+        cursor = cursor + 152
+    }
+    let size = tables.signature + tables.signature_size - tables.fixups
+    let linkedit = MachoSegment {
+        address: MACHO_VM_BASE + tables.fixups, vm_size: macho_round(size, MACHO_AMD64_PAGE),
+        file: tables.fixups, file_size: size, protection: 1, sections: 0, flags: 0,
+    }
+    macho_segment(image, cursor, &"__LINKEDIT", &linkedit)
+    let at = cursor + 72
+
+    macho_data_command(image, at, 2147483700, tables.fixups, tables.exports - tables.fixups)
+    macho_data_command(image, at + 16, 2147483699, tables.exports, tables.symbols - tables.exports)
+    macho_command(image, at + 32, 2, 24) // LC_SYMTAB
+    macho_le32(image, at + 40, tables.symbols)
+    macho_le32(image, at + 44, 2 + text.binding_count)
+    macho_le32(image, at + 48, tables.strings)
+    macho_le32(image, at + 52, tables.string_size)
+    macho_command(image, at + 56, 11, 80) // LC_DYSYMTAB
+    macho_le32(image, at + 76, 2)
+    macho_le32(image, at + 80, 2)
+    macho_le32(image, at + 84, text.binding_count)
+    if has_imports {
+        macho_le32(image, at + 112, tables.indirect)
+        macho_le32(image, at + 116, 2 * text.binding_count)
+    }
+    macho_command(image, at + 136, 14, 32) // LC_LOAD_DYLINKER
+    macho_le32(image, at + 144, 12)
+    macho_string(image, at + 148, &"/usr/lib/dyld")
+    macho_command(image, at + 168, 27, 24) // LC_UUID
+    macho_command(image, at + 192, 50, 24) // LC_BUILD_VERSION
+    macho_le32(image, at + 200, 1) // macOS
+    macho_le32(image, at + 204, 786432) // macOS 12.0.0, the first x86-64 release with chained fixups
+    macho_le32(image, at + 208, 786432)
+    macho_command(image, at + 216, 2147483688, 24) // LC_MAIN
+    macho_le64(image, at + 224, text.entry)
+    macho_le64(image, at + 232, MACHO_MAIN_STACK_BYTES)
+    let mutable signature = macho_write_library(image, at + 240, &"/usr/lib/libSystem.B.dylib", 65536, 65536)
+    let mutable count: UnsignedWord = if has_imports { 14 } else { 13 }
+    if bitwise_and(text.libraries, MACHO_CORE_FOUNDATION) != 0 {
+        signature = macho_write_library(image, signature,
+            &"/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation", 329449736, 9830400)
+        count = count + 1
+    };
+    if bitwise_and(text.libraries, MACHO_SECURITY) != 0 {
+        signature = macho_write_library(image, signature,
+            &"/System/Library/Frameworks/Security.framework/Versions/A/Security", 4093388878, 65536)
+        count = count + 1
+    };
+    if bitwise_and(text.libraries, MACHO_LIBSQLITE3) != 0 {
+        signature = macho_write_library(image, signature, &"/usr/lib/libsqlite3.dylib", 26738688, 589824)
+        count = count + 1
+    };
+    if bitwise_and(text.libraries, MACHO_LIBTLS_ENGINE) != 0 {
+        signature = macho_write_library(image, signature, &"@loader_path/libtruss-tls-engine.dylib", 65536, 65536)
+        count = count + 1
+    };
+    macho_data_command(image, signature, 29, tables.signature, tables.signature_size)
+
+    macho_le32(image, 0, 4277009103) // MH_MAGIC_64
+    macho_le32(image, 4, 16777223) // CPU_TYPE_X86_64
+    macho_le32(image, 8, 3) // CPU_SUBTYPE_X86_64_ALL
+    macho_le32(image, 12, 2) // MH_EXECUTE
+    macho_le32(image, 16, count)
+    macho_le32(image, 20, signature + 16 - 32)
+    macho_le32(image, 24, 2097285) // PIE | TWOLEVEL | DYLDLINK | NOUNDEFS
+    at + 176
+}
+
+// Place the entry adapter, the program, and the host adapters, and resolve
+// every call. Entries are sorted byte offsets in code followed by adapters,
+// and calls identify their destination by its entry byte offset, as for the
+// ELF link. The stubs follow the text.
+function macho_amd64_write_text(
+    code: &Slice<UInt8>, main: UnsignedWord, adapters: &Slice<UInt8>, starts: &Slice<UnsignedWord>,
+    entries: &Slice<UnsignedWord>, calls: &Slice<Amd64ElfCall>, order: &Slice<UnsignedWord>,
+    image: &mutable Slice<UInt8>,
+) -> Bool effects { read(code), read(adapters), read(starts), read(entries), read(calls), read(order), write(image) } {
+    if amd64_elf_valid_object(code, main, adapters.len, entries, calls) == false { return false }
+    let program = MACHO_CODE_OFFSET + MACHO_AMD64_ENTRY_BYTES
+    let stubs = program + code.len + adapters.len
+    if stubs > image.len { return false }
+    let mutable at: UnsignedWord = 0
+    while at < image.len {
+        image[at] = 0
+        at = at + 1
+    }
+    // dyld calls LC_MAIN's entry as a C function. Establish a frame so the
+    // Truss entry sees the SysV stack alignment, then return its UInt8 status.
+    let entry: [UInt8; MACHO_AMD64_ENTRY_BYTES] = [85, 72, 137, 229, 232, 0, 0, 0, 0, 15, 182, 192, 93, 195]
+    macho_copy(image, MACHO_CODE_OFFSET, &entry, 0, entry.len)
+    amd64_elf_patch_call(image, MACHO_CODE_OFFSET + 4, program + main)
+    macho_copy(image, program, code, 0, code.len)
+    macho_copy(image, program + code.len, adapters, 0, adapters.len)
+    at = 0
+    while at < calls.len {
+        let call = calls[at]
+        amd64_elf_patch_call(image, program + call.offset, program + call.target)
+        at = at + 1
+    }
+    let mutable slot: UnsignedWord = 1
+    while slot < starts.len {
+        if starts[slot] != FILE_FAILURE {
+            let base = program + code.len + starts[slot]
+            let mutable row = darwin_amd64_first_call(slot)
+            let end = darwin_amd64_first_call(slot + 1)
+            while row < end {
+                let index = order[darwin_amd64_call_import(row)]
+                if index == 0 { return false }
+                let site = base + darwin_amd64_call_offset(row)
+                let target = stubs + (index - 1) * MACHO_AMD64_STUB_BYTES
+                elf_put(image, site, 4, amd64_elf_rel32(site + 4, target))
+                row = row + 1
+            }
+        }
+        slot = slot + 1
+    }
+    true
+}
+
+// Write the evidence, the loader tables, the header, and the signature
+// around linked text. Return the image length.
+function macho_amd64_seal(
+    text: &MachoText, tables: &MachoLinkEdit, names: &Slice<UInt8>, order: &Slice<UnsignedWord>,
+    evidence: &Slice<UInt8>, image: &mutable Slice<UInt8>,
+) -> UnsignedWord effects { read(text), read(tables), read(names), read(order), read(evidence),
+    read(image), write(image) } {
+    let length = tables.signature + tables.signature_size
+    if length > MACHO_FILE_OFFSET_MAX or length != image.len or evidence.len != text.evidence_size { return 0 }
+    macho_copy(image, text.evidence, evidence, 0, evidence.len)
+    macho_amd64_write_imports(image, text, tables, names, order)
+    macho_write_exports(image, tables.exports, text.entry)
+
+    let uuid_at = macho_amd64_write_header(image, text, tables)
+    let mutable uuid: [UInt8; 32] = [0; 32]
+    // An executable that reads its own identity hashes the whole unsigned image.
+    let loaded_identity = order[DARWIN_AMD64_IMAGE_HEADER_IMPORT] != 0
+    let uuid_start = if loaded_identity { 0 } else { MACHO_CODE_OFFSET }
+    let uuid_end = if loaded_identity { tables.signature } else { text.evidence + evidence.len }
+    if sha256(&image, uuid_start, uuid_end - uuid_start, &mutable uuid, 0) == false { return 0 }
+    macho_copy(image, uuid_at, &uuid, 0, 16)
+    if macho_sign(image, tables.signature, text.size) == false { return 0 }
+    length
+}
+
+function amd64_unsupported_darwin() -> UInt8 effects { write_stderr } {
+    compiler_error_text(&"truss: unsupported checked core operation or ABI for macOS amd64\n")
+    5
+}
+
+function build_sized_amd64_macho(words: &Slice<UnsignedWord>, length: UnsignedWord, identities: &Slice<UInt8>)
+    -> BuiltExecutable imports Memory = Memory effects { host_io, read(words), read(identities), write_stderr } {
+    let mutable used: [UInt8; DARWIN_AMD64_SLOTS] = [0; DARWIN_AMD64_SLOTS]
+    let size = amd64_measure_host(words, length, &mutable used, AMD64_DARWIN_PROFILE)
+    if size.code == 0 {
+        amd64_unsupported_darwin();
+        return BuiltExecutable { image: Memory.reserve(0), length: 0 }
+    }
+    let mutable host_starts: [UnsignedWord; DARWIN_AMD64_SLOTS] = [0; DARWIN_AMD64_SLOTS]
+    let adapter_bytes = darwin_amd64_plan(&used, &mutable host_starts)
+    if adapter_bytes == FILE_FAILURE { return amd64_build_error(&"truss: invalid macOS amd64 host layout\n") }
+    let mutable entry_count = size.entries
+    let mutable slot: UnsignedWord = 1
+    while slot < DARWIN_AMD64_SLOTS {
+        if host_starts[slot] != FILE_FAILURE { entry_count = entry_count + 1 }
+        slot = slot + 1
+    }
+    let mutable code = Memory.reserve(size.code)
+    defer Memory.release(code)
+    if code.len != size.code { return amd64_build_error(&"truss: could not allocate macOS amd64 code\n") }
+    let mutable entries = match workspace_words(entry_count) {
+        Success(owner) => owner,
+        Error(_) => { return amd64_build_error(&"truss: could not allocate macOS amd64 entries\n") },
+    }
+    defer release_storage(entries)
+    let mutable functions = match workspace_words(size.function_slots) {
+        Success(owner) => owner,
+        Error(_) => { return amd64_build_error(&"truss: could not allocate macOS amd64 function offsets\n") },
+    }
+    defer release_storage(functions)
+    let mutable calls = match workspace_amd64_calls(size.calls) {
+        Success(owner) => owner,
+        Error(_) => { return amd64_build_error(&"truss: could not allocate macOS amd64 call sites\n") },
+    }
+    defer release_storage(calls)
+    let mutable labels = match workspace_words(size.label_slots) {
+        Success(owner) => owner,
+        Error(_) => { return amd64_build_error(&"truss: could not allocate macOS amd64 labels\n") },
+    }
+    defer release_storage(labels)
+    let mutable branches = match workspace_words(2 * size.branches) {
+        Success(owner) => owner,
+        Error(_) => { return amd64_build_error(&"truss: could not allocate macOS amd64 branches\n") },
+    }
+    defer release_storage(branches)
+    if amd64_encode(&words[0..length], &mutable code, &mutable entries, &mutable functions, &mutable calls,
+        &mutable labels, &mutable branches, &host_starts) == false {
+        return amd64_build_error(&"truss: unresolved macOS amd64 function or branch target\n")
+    }
+    let mutable adapters = Memory.reserve(adapter_bytes)
+    defer Memory.release(adapters)
+    if adapters.len != adapter_bytes or darwin_amd64_write(&used, &mutable adapters) != adapter_bytes {
+        return amd64_build_error(&"truss: could not place macOS amd64 host adapters\n")
+    }
+
+    let mutable names: [UInt8; DARWIN_AMD64_NAME_BYTES] = [0; DARWIN_AMD64_NAME_BYTES]
+    if darwin_amd64_import_names(&mutable names) != DARWIN_AMD64_NAME_BYTES {
+        return amd64_build_error(&"truss: invalid macOS amd64 import table\n")
+    }
+    let mutable order: [UnsignedWord; MACHO_AMD64_ORDER_ROWS] = [0; MACHO_AMD64_ORDER_ROWS]
+    let usage = macho_amd64_select(&used, &mutable order, &names)
+    let mutable evidence = Memory.reserve(MACHO_AMD64_EVIDENCE_CAPACITY)
+    defer Memory.release(evidence)
+    if evidence.len != MACHO_AMD64_EVIDENCE_CAPACITY {
+        return amd64_build_error(&"truss: could not allocate macOS amd64 evidence\n")
+    }
+    let evidence_size = macho_amd64_evidence(&mutable evidence, &names, &order, usage.count, identities)
+    if evidence_size == 0 { return amd64_build_error(&"truss: invalid macOS amd64 evidence\n") }
+
+    let text_size = MACHO_AMD64_ENTRY_BYTES + size.code + adapter_bytes
+    if text_size > AMD64_ELF_MAX_TEXT or usage.count * 8 > MACHO_AMD64_PAGE {
+        return amd64_build_error(&"truss: macOS amd64 image exceeds its text or import extent\n")
+    }
+    let stubs = MACHO_CODE_OFFSET + text_size
+    let sealed = stubs + usage.count * MACHO_AMD64_STUB_BYTES
+    let text = MachoText {
+        size: text_size, stubs: stubs, evidence: sealed, evidence_size: evidence_size,
+        end: macho_round(sealed + evidence_size, MACHO_AMD64_PAGE),
+        entry: MACHO_CODE_OFFSET, binding_count: usage.count, libraries: usage.libraries,
+        local_count: 0, local_name_bytes: 0,
+    }
+    let tables = macho_amd64_linkedit(&text, &usage)
+    let capacity = tables.signature + tables.signature_size
+    let mutable image = Memory.reserve(capacity)
+    if image.len != capacity { return BuiltExecutable { image: image, length: 0 } }
+    if macho_amd64_write_text(&code, functions[0] - 1, &adapters, &host_starts, &entries, &calls,
+        &order, &mutable image) == false {
+        return BuiltExecutable { image: image, length: 0 }
+    }
+    let written = macho_amd64_seal(&text, &tables, &names, &order, &evidence[0..evidence_size], &mutable image)
+    BuiltExecutable { image: image, length: written }
+}

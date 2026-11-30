@@ -76,6 +76,7 @@ function amd64_host_descriptor_slot(words: &Slice<UnsignedWord>, at: UnsignedWor
 
 function amd64_host_site(words: &Slice<UnsignedWord>, at: UnsignedWord, profile: UnsignedWord)
     -> Amd64HostSite effects { read(words) } {
+    if profile == AMD64_DARWIN_PROFILE { return darwin_amd64_host_site(words, at) }
     let operation = words[at]
     let binding = words[at + 1]
     let arguments = words[at + 2]
@@ -163,6 +164,7 @@ function amd64_host_register(slot: UnsignedWord, binding: UnsignedWord, word: Un
 function amd64_emit_host(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,
     host: &Amd64HostSite, operation: UnsignedWord, binding: UnsignedWord, arguments: UnsignedWord, result: UnsignedWord,
 ) -> UnsignedWord effects { write(code), read(out), write(out), read(host) } {
+    if host.flags >= AMD64_DARWIN_SITE { return amd64_emit_darwin_host(code, out, host, operation, arguments, result) }
     let mutable extent = arguments
     if operation == 12 or operation == 26 {
         // The low byte of the existing aligned operand slot is the buffer.

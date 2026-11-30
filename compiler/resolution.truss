@@ -33,6 +33,7 @@ const RESOLUTION_LINUX_SQLITE_TOOL: UnsignedWord = 8
 // Native option 9 is reserved.
 const RESOLUTION_AMD64_TARGET: UnsignedWord = 10
 const RESOLUTION_LINUX_TLS_ENGINE: UnsignedWord = 11
+const RESOLUTION_AMD64_DARWIN: UnsignedWord = 12
 // Scoped profiles share their low option across Linux architectures.
 const RESOLUTION_AMD64_PROFILE_BASE: UnsignedWord = 16
 const RESOLUTION_ROOT_PROOF_LENGTH: UnsignedWord = 26
@@ -45,6 +46,7 @@ function package_resolution_option(mode: PackageTargetMode, target: PackageTarge
         if mode == DarwinNativeCandidate { return RESOLUTION_DARWIN_CANDIDATE }
         return if debug { RESOLUTION_DARWIN_DEBUG } else { 0 }
     }
+    if target == Amd64DarwinTarget { return RESOLUTION_AMD64_DARWIN }
     let sqlite = elf_sqlite_profile(mode)
     let scope = if mode == LinuxAmd64TlsEngineCandidate or mode == LinuxTlsEngineCandidate { RESOLUTION_LINUX_TLS_ENGINE }
         else if sqlite == NATIVE_ELF_SQLITE_TOOL { RESOLUTION_LINUX_SQLITE_TOOL }
@@ -64,6 +66,7 @@ function resolution_native_profile(native: UnsignedWord) -> UnsignedWord {
 }
 
 function resolution_target_triple(native: UnsignedWord) -> PackageTargetTriple {
+    if native == RESOLUTION_AMD64_DARWIN { return Amd64DarwinTarget }
     if native == RESOLUTION_AMD64_TARGET or native >= RESOLUTION_AMD64_PROFILE_BASE { return Amd64LinuxTarget }
     if native == RESOLUTION_LINUX_TLS_ENGINE
         or (native >= RESOLUTION_LINUX_ELF and native <= RESOLUTION_LINUX_SQLITE_TOOL
@@ -446,7 +449,12 @@ function resolution_manifest_variant(
 ) -> Bool imports Storage = Memory effects { host_io, read(directory), write(directory), read(workspace),
     read(state), write(state), read(data), write(data), read(selector), read(metadata), write_stderr } {
     let target = resolution_target_triple(state[RESOLUTION_NATIVE_OPTIONS])
-    let entry = manifest_variant_row(target)
+    // A published release is immutable. One that predates x86-64 macOS still
+    // serves it through its ARM64 macOS variant: both Apple architectures share
+    // the Darwin host interface, structure layouts, and constants.
+    let listed = manifest_variant_row(target)
+    let entry = if target == Amd64DarwinTarget and metadata[listed + 1] == 0 { manifest_variant_row(Arm64DarwinTarget) }
+        else { listed }
     let length = metadata[entry + 1]
     let scope = state[3]
     let row = resolution_package_row(scope)

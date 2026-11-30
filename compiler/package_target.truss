@@ -1,12 +1,13 @@
 // Copyright Bret Taylor
 
-enum PackageTargetTriple { Arm64DarwinTarget, Arm64LinuxTarget, Amd64LinuxTarget }
+enum PackageTargetTriple { Arm64DarwinTarget, Arm64LinuxTarget, Amd64LinuxTarget, Amd64DarwinTarget }
 
 function package_parse_target(input: &Slice<UInt8>, length: UnsignedWord) -> Option<PackageTargetTriple>
     effects { read(input) } {
     if source_path_matches(input, 0, length, &"aarch64-apple-darwin") { return Some(Arm64DarwinTarget) }
     if source_path_matches(input, 0, length, &"aarch64-unknown-linux-gnu") { return Some(Arm64LinuxTarget) }
     if source_path_matches(input, 0, length, &"x86_64-unknown-linux-gnu") { return Some(Amd64LinuxTarget) }
+    if source_path_matches(input, 0, length, &"x86_64-apple-darwin") { return Some(Amd64DarwinTarget) }
     None
 }
 
@@ -20,6 +21,10 @@ function package_target_name(output: &mutable Slice<UInt8>, start: UnsignedWord,
         let name = "aarch64-unknown-linux-gnu"
         return filesystem_append(output, start, &name, 0, name.len)
     }
+    if target == Amd64DarwinTarget {
+        let name = "x86_64-apple-darwin"
+        return filesystem_append(output, start, &name, 0, name.len)
+    }
     let name = "x86_64-unknown-linux-gnu"
     filesystem_append(output, start, &name, 0, name.len)
 }
@@ -27,10 +32,12 @@ function package_target_name(output: &mutable Slice<UInt8>, start: UnsignedWord,
 function package_target_mode(target: PackageTargetTriple, locked: Bool) -> PackageTargetMode {
     if target == Arm64LinuxTarget { return if locked { LinuxArm64Locked } else { LinuxArm64 } }
     if target == Amd64LinuxTarget { return if locked { LinuxAmd64Locked } else { LinuxAmd64 } }
+    if target == Amd64DarwinTarget { return if locked { DarwinAmd64Locked } else { DarwinAmd64 } }
     if locked { DarwinArm64Locked } else { DarwinArm64 }
 }
 
 function package_target_triple(mode: PackageTargetMode) -> PackageTargetTriple {
+    if mode == DarwinAmd64 or mode == DarwinAmd64Locked { return Amd64DarwinTarget }
     if mode == LinuxAmd64 or mode == LinuxAmd64Locked or amd64_native_candidate_mode(mode) {
         return Amd64LinuxTarget
     }

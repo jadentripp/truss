@@ -34,7 +34,7 @@ case ${1-} in
         if [ -f "$payload/TARGET" ] && IFS= read -r target < "$payload/TARGET" && needs_target "$@"
         then
             case "$target" in
-                aarch64-unknown-linux-gnu|x86_64-unknown-linux-gnu)
+                aarch64-unknown-linux-gnu|x86_64-unknown-linux-gnu|x86_64-apple-darwin)
                     action=$1
                     shift
                     if [ "$action" = batch ]; then

@@ -1,12 +1,12 @@
 // Copyright Bret Taylor
 
 // Manifest words: binding count, package-name offset and length, variant
-// count, three target-indexed variant path spans, then sorted
+// count, four target-indexed variant path spans, then sorted
 // twelve-word rows. Each row contains offset/length pairs for the contract name,
 // required package and version, and selected provider package and version.
 // An omitted provider pair declares a contract implemented by this package.
 // The last two words mark workspace paths in place of package coordinates.
-const MANIFEST_HEADER_WORDS: UnsignedWord = 10
+const MANIFEST_HEADER_WORDS: UnsignedWord = 12
 const MANIFEST_BINDING_WORDS: UnsignedWord = 12
 const MANIFEST_VARIANT_COUNT: UnsignedWord = 3
 
@@ -22,7 +22,8 @@ function manifest_binding_row(index: UnsignedWord) -> UnsignedWord {
 function manifest_variant_row(target: PackageTargetTriple) -> UnsignedWord {
     if target == Arm64DarwinTarget { return 4 }
     if target == Arm64LinuxTarget { return 6 }
-    8
+    if target == Amd64LinuxTarget { return 8 }
+    10
 }
 
 // Count actual required-contract tokens, rather than reserving metadata

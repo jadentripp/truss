@@ -12,6 +12,7 @@ record Amd64ProgramSize {
 }
 
 function amd64_profile_slots(profile: UnsignedWord) -> UnsignedWord {
+    if profile == AMD64_DARWIN_PROFILE { return DARWIN_AMD64_SLOTS }
     if native_elf_tls_profile(profile) { return AMD64_TLS_SLOTS }
     if profile != 0 { return AMD64_SQLITE_EXTENDED_SLOTS }
     AMD64_HOST_SLOTS

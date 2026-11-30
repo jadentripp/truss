@@ -938,6 +938,28 @@ ADAPTER(u32, sqlite_column_byte)(void *statement, u32 column, u32 text, u32 inde
 }
 
 // ---------------------------------------------------------------------------
+// Standard streams
+//
+// The byte built-ins use buffered standard I/O for input and output and an
+// unbuffered write for errors, as the ARM64 macOS lowering does.
+
+ADAPTER(u64, byte_read)(void) {
+    i32 byte = getchar();
+    return byte >= 0 ? (u64)byte : 256;
+}
+
+ADAPTER(void, byte_write)(u64 byte) {
+    require(byte <= 255);
+    require(putchar((i32)byte) >= 0);
+}
+
+ADAPTER(void, byte_write_error)(u64 byte) {
+    require(byte <= 255);
+    u8 buffer = (u8)byte;
+    require(write(2, &buffer, 1) == 1);
+}
+
+// ---------------------------------------------------------------------------
 // Managed TLS engine
 
 u64 truss_tls_engine_open(const u8 *configuration, u64 extent);

@@ -59,6 +59,7 @@ mod tests {
         for adapter in &adapters::ADAPTERS {
             assert!(
                 adapter.name.starts_with("runtime_")
+                    || adapter.name.starts_with("byte_")
                     || Import::ALL.iter().any(|import| import.name() == adapter.name),
                 "{} names no host operation",
                 adapter.name

@@ -178,7 +178,7 @@ function compiler_command(argc: UnsignedWord) -> UInt8 imports Storage = Memory 
     }
     if action == PACKAGE_CALLER_OBJECT and destination[0] == 0 { return compiler_usage() }
     if triple != Arm64DarwinTarget and debug_traps {
-        compiler_error_text(&"truss: Linux packages do not support --debug-traps\n")
+        compiler_error_text(&"truss: only ARM64 macOS packages support --debug-traps\n")
         return 1
     }
     let target = package_target_mode(triple, locked)
@@ -254,10 +254,12 @@ enum PackageTargetMode {
     LinuxAmd64SqliteVersionCandidate, LinuxAmd64SqliteLifecycleCandidate, LinuxAmd64SqliteQueryCandidate,
     LinuxAmd64SqliteSharedCandidate, LinuxAmd64SqliteToolCandidate,
     LinuxAmd64TlsEngineCandidate, LinuxTlsEngineCandidate,
+    DarwinAmd64, DarwinAmd64Locked,
 }
 
 function package_target_locked(target: PackageTargetMode) -> Bool {
     target == DarwinArm64Locked or target == LinuxArm64Locked or target == LinuxAmd64Locked
+        or target == DarwinAmd64Locked
         or amd64_native_candidate_mode(target)
         or target == DarwinNativeCandidate or target == LinuxSqliteCandidate
         or target == LinuxSqliteLifecycleCandidate or target == LinuxSqliteQueryCandidate
@@ -494,6 +496,8 @@ function package_command_attempt(
             compiler_error_text(&"truss: missing or stale Linux package lock. Run truss lock --target x86_64-unknown-linux-gnu.\n")
         } else if triple == Arm64LinuxTarget {
             compiler_error_text(&"truss: missing or stale Linux package lock. Run truss lock --target aarch64-unknown-linux-gnu.\n")
+        } else if triple == Amd64DarwinTarget {
+            compiler_error_text(&"truss: missing or stale macOS package lock. Run truss lock --target x86_64-apple-darwin.\n")
         } else if package_proof_required_import(&state) or package_has_dependency_evidence(&state) {
             compiler_error_text(&"truss: missing or stale package.lock, or dependency package.proof pin mismatch. Run truss lock.\n")
         } else {
@@ -1081,6 +1085,12 @@ function package_compile(
     if state[6] == PACKAGE_CHECK and length >= 4 and package_target_triple(request.target) == Amd64LinuxTarget {
         if amd64_measure(&words, length).code == 0 { return amd64_unsupported_core() }
     }
+    if state[6] == PACKAGE_CHECK and length >= 4 and package_target_triple(request.target) == Amd64DarwinTarget {
+        let mutable hosts: [UInt8; DARWIN_AMD64_SLOTS] = [0; DARWIN_AMD64_SLOTS]
+        if amd64_measure_host(&words, length, &mutable hosts, AMD64_DARWIN_PROFILE).code == 0 {
+            return amd64_unsupported_darwin()
+        }
+    }
     if state[6] == PACKAGE_CHECK or state[6] == PACKAGE_PORTABLE_JUDGMENT
         or state[6] == PACKAGE_PORTABLE_PROGRAM or state[6] == PACKAGE_PROBE_AUDIT { return 0 }
     let action = state[6]
@@ -1136,6 +1146,7 @@ function package_build_image(words: &Slice<UnsignedWord>, length: UnsignedWord, 
     effects { host_io, read(words), read(identities), read(source), write_stderr } {
     let triple = resolution_target_triple(native)
     let profile = package_elf_profile(native)
+    if triple == Amd64DarwinTarget { return build_sized_amd64_macho(words, length, identities) }
     if triple == Amd64LinuxTarget {
         if native_elf_tls_profile(profile) { return build_sized_amd64_tls(words, length, identities, profile) }
         if profile != 0 {

@@ -14,11 +14,12 @@ source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 host="$(uname -s):$(uname -m)"
 case "$host" in
     Darwin:arm64) target=aarch64-apple-darwin ;;
+    Darwin:x86_64) target=x86_64-apple-darwin ;;
     Linux:aarch64|Linux:arm64) target=aarch64-unknown-linux-gnu ;;
     Linux:x86_64|Linux:amd64) target=x86_64-unknown-linux-gnu ;;
     *)
         printf 'unsupported installation host: %s\n' "$host" >&2
-        printf 'Use ARM64 macOS, ARM64 Linux, or amd64 Linux.\n' >&2
+        printf 'Use ARM64 or x86-64 macOS, ARM64 Linux, or amd64 Linux.\n' >&2
         exit 2
         ;;
 esac
