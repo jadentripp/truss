@@ -2,22 +2,23 @@
 
 //! Host bindings for x86-64 macOS.
 //!
-//! A host operation reaches libSystem either directly, when its Truss ABI is
-//! already the C prototype, or through an adapter that mirrors the ARM64
-//! macOS adapter of the same operation. `darwin_amd64/adapters.c` holds the
-//! adapter sources and `tools/generate-darwin-amd64-adapters.py` assembles
-//! them into the embedded table.
+//! Every host operation reaches libSystem through an audited adapter that
+//! mirrors the ARM64 macOS lowering of the same operation. The adapters are
+//! assembled from `verification/darwin-amd64/amd64.S` by `generate-amd64.py`
+//! in that directory, which renders the same bytes for both compilers.
 
 use crate::{elf_amd64::Syscall, host::Import};
 
-#[path = "darwin_amd64/adapters.rs"]
+#[path = "darwin_amd64_adapters.rs"]
 mod adapters;
 
 pub(crate) struct Adapter {
     pub(crate) name: &'static str,
     pub(crate) code: &'static [u8],
-    /// The offset of each rel32 call field and the loader symbol it reaches.
+    /// The offset of each rel32 branch field and the loader symbol it reaches.
     pub(crate) calls: &'static [(u32, &'static str)],
+    /// The SHA-256 of the unlinked code, which the link verifier checks.
+    pub(crate) digest: [u8; 32],
 }
 
 /// An adapter by name, including the byte built-ins.
@@ -39,6 +40,15 @@ pub(crate) fn runtime(host: Syscall) -> Option<&'static Adapter> {
     named(match host {
         Syscall::Map => "runtime_map",
         Syscall::Unmap => "runtime_unmap",
+        Syscall::ThreadSpawn => "runtime_thread_spawn",
+        Syscall::ThreadJoin => "runtime_thread_join",
+        Syscall::MutexTryLock => "runtime_mutex_try_lock",
+        Syscall::MutexLock => "runtime_mutex_lock",
+        Syscall::MutexUnlock => "runtime_mutex_unlock",
+        Syscall::ChannelCreate => "runtime_channel_create",
+        Syscall::ChannelSend => "runtime_channel_send",
+        Syscall::ChannelReceive => "runtime_channel_receive",
+        Syscall::ChannelReclaim => "runtime_channel_reclaim",
         _ => return None,
     })
 }
@@ -63,6 +73,12 @@ mod tests {
                     || adapter.name.starts_with("byte_")
                     || Import::ALL.iter().any(|import| import.name() == adapter.name),
                 "{} names no host operation",
+                adapter.name
+            );
+            assert_eq!(
+                truss::digest::sha256(adapter.code).as_bytes(),
+                &adapter.digest,
+                "{}",
                 adapter.name
             );
             for &(offset, symbol) in adapter.calls {

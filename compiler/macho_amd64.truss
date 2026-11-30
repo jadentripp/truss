@@ -11,8 +11,6 @@ const AMD64_DARWIN_PROFILE: UnsignedWord = 1
 // A host site flag that selects the SysV adapter call. The low bits hold the
 // width of the result.
 const AMD64_DARWIN_SITE: UnsignedWord = 4294967296
-// Import IDs start at one, so their table has one unused leading row.
-const MACHO_AMD64_ORDER_ROWS: UnsignedWord = DARWIN_AMD64_IMPORTS + 1
 const MACHO_AMD64_EVIDENCE_CAPACITY: UnsignedWord = 24 + DARWIN_AMD64_IMPORTS * MACHO_ASSUMPTION_BYTES + 76
 
 function darwin_amd64_host_site(words: &Slice<UnsignedWord>, at: UnsignedWord)
@@ -580,7 +578,7 @@ function build_sized_amd64_macho(words: &Slice<UnsignedWord>, length: UnsignedWo
     if darwin_amd64_import_names(&mutable names) != DARWIN_AMD64_NAME_BYTES {
         return amd64_build_error(&"truss: invalid macOS amd64 import table\n")
     }
-    let mutable order: [UnsignedWord; MACHO_AMD64_ORDER_ROWS] = [0; MACHO_AMD64_ORDER_ROWS]
+    let mutable order: [UnsignedWord; DARWIN_AMD64_IMPORT_ROWS] = [0; DARWIN_AMD64_IMPORT_ROWS]
     let usage = macho_amd64_select(&used, &mutable order, &names)
     let mutable evidence = Memory.reserve(MACHO_AMD64_EVIDENCE_CAPACITY)
     defer Memory.release(evidence)

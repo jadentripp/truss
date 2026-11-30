@@ -5,6 +5,8 @@
 record Amd64ConcurrencyCalls {
     functions: UnsignedWord,
     next: UnsignedWord,
+    // The macOS profile reaches each runtime operation through its adapter slot.
+    darwin: Bool,
 }
 
 record Amd64ConcurrencyOperands {
@@ -37,8 +39,9 @@ function amd64_concurrency_host(code: &mutable Slice<UInt8>, out: &mutable Amd64
     calls: &mutable Slice<Amd64ElfCall>, sites: &mutable Amd64ConcurrencyCalls,
     used: &mutable Slice<UInt8>, slot: UnsignedWord)
     -> () effects { write(code), read(out), write(out), write(calls), read(sites), write(sites), write(used) } {
-    if out.writing == false { used[slot] = 1 }
-    amd64_concurrency_call(code, out, calls, sites, sites.functions + slot)
+    let linked = if sites.darwin { darwin_amd64_runtime_slot(slot) } else { slot }
+    if out.writing == false { used[linked] = 1 }
+    amd64_concurrency_call(code, out, calls, sites, sites.functions + linked)
 }
 
 function amd64_concurrency_mov(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,

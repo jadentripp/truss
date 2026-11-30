@@ -69,6 +69,12 @@ fn symbols(binds: &[Bind]) -> BTreeMap<&'static str, Library> {
 // Lay out the entry adapter, the program, and each reached host adapter, and
 // resolve every call that stays within the text.
 fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
+    layout(code).map(|(text, binds, _)| (text, binds))
+}
+
+// The third value records where each reached adapter starts in the text.
+#[allow(clippy::type_complexity)]
+fn layout(code: &Object) -> Result<(Vec<u8>, Vec<Bind>, BTreeMap<&'static str, usize>), String> {
     if code.entry >= code.text.len() || code.text.len() > MAX_TEXT {
         return Err("invalid amd64 object extent or entry".into());
     }
@@ -138,7 +144,7 @@ fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
     if text.len() > MAX_TEXT {
         return Err("amd64 text exceeds the supported extent".into());
     }
-    Ok((text, binds))
+    Ok((text, binds, adapters))
 }
 
 pub(crate) fn link(
@@ -189,7 +195,7 @@ pub(crate) fn link(
 /// adapter, the program text with each call bound to its checked target, the
 /// reached host adapters, and the evidence.
 pub(crate) fn verify(image: &[u8], code: &Object, evidence: &[u8]) -> Result<(), String> {
-    let (text, binds) = text(code)?;
+    let (text, binds, placements) = layout(code)?;
     let start = macho_exec::CODE_OFFSET;
     let linked = image
         .get(start..start + text.len())
@@ -210,6 +216,21 @@ pub(crate) fn verify(image: &[u8], code: &Object, evidence: &[u8]) -> Result<(),
     }
     if linked != expected {
         return Err("changed amd64 program text or call destination".into());
+    }
+    // Check each linked adapter against its audited digest, independently of
+    // the table that emitted it. Its branch fields are zero before linking.
+    for (name, start) in placements {
+        let adapter = darwin_amd64::named(name).ok_or("unknown x86-64 macOS adapter")?;
+        let mut bytes = linked
+            .get(start..start + adapter.code.len())
+            .ok_or("truncated x86-64 macOS adapter")?
+            .to_vec();
+        for &(offset, _) in adapter.calls {
+            bytes[offset as usize..offset as usize + 4].fill(0);
+        }
+        if truss::digest::sha256(&bytes).as_bytes() != &adapter.digest {
+            return Err(format!("changed x86-64 macOS adapter {name}"));
+        }
     }
     let got = (stubs + symbols.len() * macho_exec::AMD64_STUB_SIZE + evidence.len())
         .next_multiple_of(macho_exec::AMD64_PAGE_SIZE);
