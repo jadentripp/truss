@@ -26,12 +26,13 @@ RUST = os.path.join(ROOT, "bootstrap/src/darwin_amd64/adapters.rs")
 PREFIX = "_truss_"
 FLAGS = [
     "-target", "x86_64-apple-macos12", "-c", "-O2", "-std=c11",
-    "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-stack-check",
+    "-fno-builtin", "-fno-stack-protector", "-fno-stack-check",
     "-fno-asynchronous-unwind-tables", "-fno-unwind-tables", "-fno-jump-tables",
     "-fomit-frame-pointer", "-fno-vectorize", "-fno-slp-vectorize", "-mno-sse3",
     "-fno-common", "-fvisibility=default", "-Wall", "-Wextra", "-Werror",
-    "-Wno-unused-parameter",
+    "-Wno-unused-parameter", "-Wno-deprecated-declarations",
 ]
+X86_64_RELOC_SIGNED = 1
 X86_64_RELOC_BRANCH = 2
 
 
@@ -42,7 +43,8 @@ def fail(message):
 def compile_object():
     with tempfile.TemporaryDirectory() as work:
         output = os.path.join(work, "adapters.o")
-        subprocess.run(["clang", *FLAGS, SOURCE, "-o", output], check=True)
+        if subprocess.run(["clang", *FLAGS, SOURCE, "-o", output]).returncode != 0:
+            fail("clang rejected adapters.c")
         with open(output, "rb") as file:
             return file.read()
 
@@ -92,11 +94,16 @@ def parse(data):
             packed & 0xFFFFFF, (packed >> 24) & 1, (packed >> 25) & 3,
             (packed >> 27) & 1, packed >> 28)
         name = symbols[number][0] if extern else f"section {number}"
-        if not (kind == X86_64_RELOC_BRANCH and pcrel and length == 2 and extern
-                and (symbols[number][2] == 0 or name in names)):
+        local = extern and name in names
+        if kind == X86_64_RELOC_SIGNED and pcrel and length == 2 and local:
+            # The address of a callback within the same adapter.
+            if code[where:where + 4] != b"\0\0\0\0":
+                fail(f"address of {name} at {where:#x} carries an addend")
+        elif not (kind == X86_64_RELOC_BRANCH and pcrel and length == 2 and extern
+                  and (symbols[number][2] == 0 or local)):
             fail(f"unsupported relocation type {kind} at {where:#x} against {name}; "
                  "adapters may only call loader-bound functions and their own bodies")
-        if code[where:where + 4] != b"\0\0\0\0" or code[where - 1] not in (0xE8, 0xE9):
+        elif code[where:where + 4] != b"\0\0\0\0" or not branch(code, where):
             fail(f"relocation at {where:#x} is not a direct call or tail call")
         relocations.append((where, name))
     pieces = {}
@@ -136,6 +143,13 @@ def parse(data):
                     calls.append((base + where, symbol))
         adapters.append((name[len(PREFIX):], bytes(body), sorted(calls)))
     return adapters
+
+
+def branch(code, where):
+    """Whether the rel32 field at `where` belongs to a call, jump, or conditional jump."""
+    if code[where - 1] in (0xE8, 0xE9):
+        return True
+    return where >= 2 and code[where - 2] == 0x0F and 0x80 <= code[where - 1] <= 0x8F
 
 
 def strip_padding(body, calls):

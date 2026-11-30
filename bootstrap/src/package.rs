@@ -1595,10 +1595,16 @@ fn selected_variant(package: &Package, target: Target) -> Result<Option<&str>, S
     if package.variants.is_empty() {
         return Ok(None);
     }
-    package
-        .variants
-        .iter()
-        .find(|variant| variant.target == target.name())
+    let find = |target: Target| {
+        package
+            .variants
+            .iter()
+            .find(|variant| variant.target == target.name())
+    };
+    // A published release is immutable. One that predates a target can still
+    // serve it through the variant of a target with the same host interface.
+    find(target)
+        .or_else(|| target.variant_fallback().and_then(find))
         .map(|variant| Some(variant.path.as_str()))
         .ok_or_else(|| {
             format!(

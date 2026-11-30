@@ -45,7 +45,54 @@ pub(crate) fn runtime(host: Syscall) -> Option<&'static Adapter> {
 /// Whether the operation's Truss ABI is exactly its libSystem prototype.
 pub(crate) fn direct(import: Import) -> bool {
     use Import::*;
-    matches!(import, Write | Read | Close)
+    // Each of these reaches the ARM64 lowering's plain `bl symbol`.
+    matches!(
+        import,
+        Write
+            | Read
+            | Close
+            | Open
+            | Mkstemp
+            | Rename
+            | Unlink
+            | Mkdir
+            | Fchmod
+            | FileReadAt
+            | FileWriteAt
+            | FileSync
+            | FileResize
+            | Getattrlistbulk
+            | Socket
+            | BindIpv4
+            | BindIpv6
+            | BindUnix
+            | Listen
+            | SocketConnect
+            | SocketConnectIpv6
+            | SocketConnectUnix
+            | ClockMonotonic
+            | ProcessFork
+            | ProcessIdentity
+            | ProcessParent
+            | Entropy
+            | StoreEffectiveUser
+            | CfRelease
+            | SslSetCertificate
+            | TlsSocketRelease
+            | SqliteFinalize
+            | SqliteClose
+            | SqliteStep
+            | SqliteParameterCount
+            | SqliteBindNull
+            | SqliteBindInteger
+            | SqliteColumnCount
+            | SqliteColumnType
+            | SqliteColumnInteger
+            | SqliteAutocommit
+            | TlsEngineOpen
+            | TlsEngineCall
+            | TlsEngineClose
+    )
 }
 
 /// Whether a program for x86-64 macOS can call the operation.
@@ -72,7 +119,12 @@ mod tests {
             for &(offset, symbol) in adapter.calls {
                 let offset = offset as usize;
                 assert_eq!(&adapter.code[offset..offset + 4], &[0; 4]);
-                assert!(matches!(adapter.code[offset - 1], 0xe8 | 0xe9));
+                // A call, a tail call, or a conditional tail call.
+                assert!(
+                    matches!(adapter.code[offset - 1], 0xe8 | 0xe9)
+                        || adapter.code[offset - 2] == 0x0f
+                            && (0x80..=0x8f).contains(&adapter.code[offset - 1])
+                );
                 assert!(symbol.starts_with('_'));
             }
         }
