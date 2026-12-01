@@ -57,7 +57,8 @@ pub(crate) fn verify_bytes(
     function: &str,
     probe: &Probe,
 ) -> Result<String, String> {
-    let loaded = Inputs::resolve(&probe.package)?.load_checked_lock()?;
+    let loaded = Inputs::resolve_with_overrides(&probe.package, &[], crate::target::Target::DarwinArm64)?
+        .load_checked_lock()?;
     let probe_program = loaded.elaborate()?;
     core_validate::validate(&probe_program)
         .map_err(|error| format!("invalid probe core: {error}"))?;

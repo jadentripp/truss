@@ -171,8 +171,16 @@ pub(crate) struct SourceLocation {
 type SourceLocations = BTreeMap<Option<(String, String)>, BTreeMap<String, SourceLocation>>;
 
 impl Inputs {
+    /// The inputs of a portable check. It reads the lock of the installed
+    /// target when the package has one, and the ordinary lock otherwise.
     pub fn resolve(root: &Path) -> Result<Self, String> {
-        Self::resolve_with_overrides(root, &[], Target::DarwinArm64)
+        let installed = Target::installed();
+        let target = if root.join(installed.lock_name(false)).is_file() {
+            installed
+        } else {
+            Target::DarwinArm64
+        };
+        Self::resolve_with_overrides(root, &[], target)
     }
 
     pub(crate) fn resolve_published(root: &Path, target: Target) -> Result<Self, String> {
