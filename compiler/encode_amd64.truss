@@ -40,61 +40,82 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
     let mutable branches: UnsignedWord = 0
     let mutable locals: UnsignedWord = 0
     let mutable previous: UnsignedWord = 0
+    let mutable catalog: [UnsignedWord; A64_INLINE_CATALOG_WORDS] = [0; A64_INLINE_CATALOG_WORDS]
+    let rotate_count = amd64_rotate_catalog(&words[0..length], &mutable catalog, profile)
     let mutable at: UnsignedWord = 0
     while at < length {
-        let operation = words[at]
-        let first = words[at + 1]
-        let second = words[at + 2]
-        let third = words[at + 3]
-        // A caller object keeps the entry of a released body as one trap.
-        let stub = operation == 1 and at + 4 < length and words[at + 4] == NATIVE_PROVIDER_STUB
-        if operation == 1 {
+        let leaf = amd64_leaf_rotate_width(&words[0..length], at, &catalog[0..rotate_count])
+        let inline = amd64_literal_rotate_width(&words[0..length], at, &catalog[0..rotate_count])
+        if leaf != 0 {
+            // The leaf body replaces the function's records through its return.
             if at != 0 and previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
             if at != 0 and words[at - 4] == 7 { amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2) }
+            if words[at + 1] >= AMD64_ELF_MAX_TEXT { return invalid }
+            if words[at + 1] >= function_slots { function_slots = words[at + 1] + 1 }
             entries = entries + 1
-            locals = second
-        }
-        if operation == 10 { calls = calls + 1 }
-        if operation == 1 or operation == 10 {
-            if first >= AMD64_ELF_MAX_TEXT { return invalid }
-            if first >= function_slots { function_slots = first + 1 }
-        }
-        if operation == 7 or operation == 8 or operation == 9 or operation == 14 {
-            if first >= AMD64_ELF_MAX_TEXT { return invalid }
-            if first >= label_slots { label_slots = first + 1 }
-            if operation != 7 { branches = branches + 1 }
-        }
-        if stub {
-            if second != 0 or third != 0 { return invalid }
-        } else if operation == NATIVE_PROVIDER_STUB {
-            if at == 0 or words[at - 4] != 1 or first != 0 or second != 0 or third != 0 { return invalid }
-            amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2)
-        } else if amd64_host_record(operation) {
-            let host = amd64_host_site(words, at, profile)
-            if host.slot == 0 { return invalid }
-            hosts[host.slot] = 1
-            amd64_emit_host(&mutable no_output, &mutable out, &host, operation, first, second, third);
-            if out.exhausted { return invalid }
-            calls = calls + 1
-        } else if amd64_concurrency_operation(operation) {
-            // Managed native profiles use libc and have their own host ABI.
-            if (profile != 0 and profile != AMD64_DARWIN_PROFILE)
-                or valid_native_operand(operation, first, second, third, locals) == false { return invalid }
-            let mutable sites = Amd64ConcurrencyCalls { functions: 0, next: 0, darwin: profile == AMD64_DARWIN_PROFILE }
-            let operands = Amd64ConcurrencyOperands { operation: operation, first: first, second: second, third: third }
-            amd64_concurrency_emit(&mutable no_output, &mutable out, &mutable no_calls, &mutable sites, hosts, &operands)
-            calls = calls + sites.next
+            amd64_leaf_rotate(&mutable no_output, &mutable out, leaf)
+            previous = 2
+            at = at + A64_ROTATE_WORDS
+        } else if inline != 0 {
+            // The literal and its call become one rotate of the operand slot.
+            amd64_inline_rotate(&mutable no_output, &mutable out, inline, words[at + 1])
+            previous = 10
+            at = at + 8
         } else {
-            // A debug build carries the source extent of checked arithmetic.
-            let span = if operation >= 20 and operation <= 24 { third } else { 0 }
-            out.trap_span = span
-            let emitted = amd64_emit_record(&mutable no_output, &mutable out, operation, first, second,
-                if span != 0 { 0 } else { third }, locals)
-            out.trap_span = 0
-            if emitted == false { return invalid }
+            let operation = words[at]
+            let first = words[at + 1]
+            let second = words[at + 2]
+            let third = words[at + 3]
+            // A caller object keeps the entry of a released body as one trap.
+            let stub = operation == 1 and at + 4 < length and words[at + 4] == NATIVE_PROVIDER_STUB
+            if operation == 1 {
+                if at != 0 and previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
+                if at != 0 and words[at - 4] == 7 { amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2) }
+                entries = entries + 1
+                locals = second
+            }
+            if operation == 10 { calls = calls + 1 }
+            if operation == 1 or operation == 10 {
+                if first >= AMD64_ELF_MAX_TEXT { return invalid }
+                if first >= function_slots { function_slots = first + 1 }
+            }
+            if operation == 7 or operation == 8 or operation == 9 or operation == 14 {
+                if first >= AMD64_ELF_MAX_TEXT { return invalid }
+                if first >= label_slots { label_slots = first + 1 }
+                if operation != 7 { branches = branches + 1 }
+            }
+            if stub {
+                if second != 0 or third != 0 { return invalid }
+            } else if operation == NATIVE_PROVIDER_STUB {
+                if at == 0 or words[at - 4] != 1 or first != 0 or second != 0 or third != 0 { return invalid }
+                amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2)
+            } else if amd64_host_record(operation) {
+                let host = amd64_host_site(words, at, profile)
+                if host.slot == 0 { return invalid }
+                hosts[host.slot] = 1
+                amd64_emit_host(&mutable no_output, &mutable out, &host, operation, first, second, third);
+                if out.exhausted { return invalid }
+                calls = calls + 1
+            } else if amd64_concurrency_operation(operation) {
+                // Managed native profiles use libc and have their own host ABI.
+                if (profile != 0 and profile != AMD64_DARWIN_PROFILE)
+                    or valid_native_operand(operation, first, second, third, locals) == false { return invalid }
+                let mutable sites = Amd64ConcurrencyCalls { functions: 0, next: 0, darwin: profile == AMD64_DARWIN_PROFILE }
+                let operands = Amd64ConcurrencyOperands { operation: operation, first: first, second: second, third: third }
+                amd64_concurrency_emit(&mutable no_output, &mutable out, &mutable no_calls, &mutable sites, hosts, &operands)
+                calls = calls + sites.next
+            } else {
+                // A debug build carries the source extent of checked arithmetic.
+                let span = if operation >= 20 and operation <= 24 { third } else { 0 }
+                out.trap_span = span
+                let emitted = amd64_emit_record(&mutable no_output, &mutable out, operation, first, second,
+                    if span != 0 { 0 } else { third }, locals)
+                out.trap_span = 0
+                if emitted == false { return invalid }
+            }
+            if operation != 7 { previous = operation }
+            at = at + 4
         }
-        if operation != 7 { previous = operation }
-        at = at + 4
     }
     if previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
     if words[length - 4] == 7 { amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2) }
@@ -131,58 +152,75 @@ function amd64_encode(
     let mutable sites = Amd64ConcurrencyCalls { functions: functions.len, next: 0, darwin: profile == AMD64_DARWIN_PROFILE }
     let mutable branch: UnsignedWord = 0
     let mutable locals: UnsignedWord = 0
+    let mutable catalog: [UnsignedWord; A64_INLINE_CATALOG_WORDS] = [0; A64_INLINE_CATALOG_WORDS]
+    let rotate_count = amd64_rotate_catalog(words, &mutable catalog, profile)
     while at < words.len {
-        let operation = words[at]
-        let first = words[at + 1]
-        let second = words[at + 2]
-        let third = words[at + 3]
-        if operation == 1 {
-            // A terminal label can arise when both arms returned. Give it a
-            // trap destination inside its function rather than the next entry.
+        let leaf = amd64_leaf_rotate_width(words, at, &catalog[0..rotate_count])
+        let inline = amd64_literal_rotate_width(words, at, &catalog[0..rotate_count])
+        if leaf != 0 {
             if at != 0 and words[at - 4] == 7 { amd64_put(code, &mutable out, 2, AMD64_UD2) }
-            if functions[first] != 0 { return false }
-            // Reserve zero for a wire function ID with no emitted definition.
-            functions[first] = out.position + 1
+            if functions[words[at + 1]] != 0 { return false }
+            functions[words[at + 1]] = out.position + 1
             entries[entry] = out.position
             entry = entry + 1
-            locals = second
-        }
-        if operation == 7 {
-            if labels[first] != 0 { return false }
-            labels[first] = out.position + 1
-        }
-        if operation == 8 or operation == 9 or operation == 14 {
-            branches[branch] = out.position + amd64_branch_displacement(operation)
-            branches[branch + 1] = first
-            branch = branch + 2
-        }
-        if operation == 1 and at + 4 < words.len and words[at + 4] == NATIVE_PROVIDER_STUB {
-            // The stub record that follows emits the whole body.
-        } else if operation == NATIVE_PROVIDER_STUB {
-            amd64_put(code, &mutable out, 2, AMD64_UD2)
-        } else if operation == 10 {
-            let site = amd64_call(code, &mutable out, second, third)
-            calls[sites.next] = Amd64ElfCall { offset: site, target: first }
-            sites.next = sites.next + 1
-        } else if amd64_host_record(operation) {
-            let host = amd64_host_site(words, at, profile)
-            if host.slot == 0 or host_starts[host.slot] == FILE_FAILURE { return false }
-            let site = amd64_emit_host(code, &mutable out, &host, operation, first, second, third)
-            calls[sites.next] = Amd64ElfCall { offset: site, target: functions.len + host.slot }
-            sites.next = sites.next + 1
-        } else if amd64_concurrency_operation(operation) {
-            if amd64_concurrency_callback_operation(operation) and first >= functions.len { return false }
-            let operands = Amd64ConcurrencyOperands { operation: operation, first: first, second: second, third: third }
-            amd64_concurrency_emit(code, &mutable out, calls, &mutable sites, &mutable no_hosts, &operands)
+            amd64_leaf_rotate(code, &mutable out, leaf)
+            at = at + A64_ROTATE_WORDS
+        } else if inline != 0 {
+            amd64_inline_rotate(code, &mutable out, inline, words[at + 1])
+            at = at + 8
         } else {
-            let span = if operation >= 20 and operation <= 24 { third } else { 0 }
-            out.trap_span = span
-            let emitted = amd64_emit_record(code, &mutable out, operation, first, second,
-                if span != 0 { 0 } else { third }, locals)
-            out.trap_span = 0
-            if emitted == false { return false }
+            let operation = words[at]
+            let first = words[at + 1]
+            let second = words[at + 2]
+            let third = words[at + 3]
+            if operation == 1 {
+                // A terminal label can arise when both arms returned. Give it a
+                // trap destination inside its function rather than the next entry.
+                if at != 0 and words[at - 4] == 7 { amd64_put(code, &mutable out, 2, AMD64_UD2) }
+                if functions[first] != 0 { return false }
+                // Reserve zero for a wire function ID with no emitted definition.
+                functions[first] = out.position + 1
+                entries[entry] = out.position
+                entry = entry + 1
+                locals = second
+            }
+            if operation == 7 {
+                if labels[first] != 0 { return false }
+                labels[first] = out.position + 1
+            }
+            if operation == 8 or operation == 9 or operation == 14 {
+                branches[branch] = out.position + amd64_branch_displacement(operation)
+                branches[branch + 1] = first
+                branch = branch + 2
+            }
+            if operation == 1 and at + 4 < words.len and words[at + 4] == NATIVE_PROVIDER_STUB {
+                // The stub record that follows emits the whole body.
+            } else if operation == NATIVE_PROVIDER_STUB {
+                amd64_put(code, &mutable out, 2, AMD64_UD2)
+            } else if operation == 10 {
+                let site = amd64_call(code, &mutable out, second, third)
+                calls[sites.next] = Amd64ElfCall { offset: site, target: first }
+                sites.next = sites.next + 1
+            } else if amd64_host_record(operation) {
+                let host = amd64_host_site(words, at, profile)
+                if host.slot == 0 or host_starts[host.slot] == FILE_FAILURE { return false }
+                let site = amd64_emit_host(code, &mutable out, &host, operation, first, second, third)
+                calls[sites.next] = Amd64ElfCall { offset: site, target: functions.len + host.slot }
+                sites.next = sites.next + 1
+            } else if amd64_concurrency_operation(operation) {
+                if amd64_concurrency_callback_operation(operation) and first >= functions.len { return false }
+                let operands = Amd64ConcurrencyOperands { operation: operation, first: first, second: second, third: third }
+                amd64_concurrency_emit(code, &mutable out, calls, &mutable sites, &mutable no_hosts, &operands)
+            } else {
+                let span = if operation >= 20 and operation <= 24 { third } else { 0 }
+                out.trap_span = span
+                let emitted = amd64_emit_record(code, &mutable out, operation, first, second,
+                    if span != 0 { 0 } else { third }, locals)
+                out.trap_span = 0
+                if emitted == false { return false }
+            }
+            at = at + 4
         }
-        at = at + 4
     }
     if words[words.len - 4] == 7 { amd64_put(code, &mutable out, 2, AMD64_UD2) }
     if out.exhausted or out.position != code.len or sites.next != calls.len

@@ -22,7 +22,7 @@ use crate::{
     },
     darwin_amd64::Adapter,
     ir::{ExprKind, Program, Ty},
-    native_validate::{Linear, Register},
+    native_validate::{Linear, Register, rotate},
 };
 
 use super::{
@@ -354,6 +354,9 @@ fn is_pointer(register: &Register) -> bool {
 enum Target {
     Function(usize),
     Host(&'static Adapter),
+    // A call with a literal amount that the lowering replaced with a rotate
+    // of the top operand slot.
+    Rotate(usize, rotate::Literal),
 }
 
 struct Function {
@@ -398,7 +401,13 @@ pub(super) fn execute(
             .collect();
         let mut targets: BTreeMap<_, _> = sites
             .iter()
-            .map(|site| (range.start + site.offset, Target::Function(site.function)))
+            .map(|site| {
+                let target = match site.rotate {
+                    Some(rotate) => Target::Rotate(site.function, rotate),
+                    None => Target::Function(site.function),
+                };
+                (range.start + site.offset, target)
+            })
             .collect();
         targets.extend(
             adapters
@@ -481,8 +490,22 @@ impl Interpreter<'_> {
                         }
                     }
                     Some(Target::Host(adapter)) => self.host(&mut frame, adapter, &mut events)?,
-                    None => return Err("native call lacks a checked destination".into()),
+                    _ => return Err("native call lacks a checked destination".into()),
                 },
+                Kind::Shift { operation: Shift::RotateRight, .. }
+                    if matches!(function.calls.get(&at), Some(Target::Rotate(..))) =>
+                {
+                    let Some(&Target::Rotate(id, rotate)) = function.calls.get(&at) else {
+                        unreachable!()
+                    };
+                    let Some(Event::Call(call)) = events.next_boundary()? else {
+                        return Err("inline rotate lacks its typed call".into());
+                    };
+                    if call.function != id {
+                        return Err("inline rotate call order differs from the typed core".into());
+                    }
+                    self.inline_rotate(&mut frame, call, rotate)?;
+                }
                 Kind::Jump(target) | Kind::Branch { target, .. } => {
                     let taken = match instruction.kind {
                         Kind::Branch { condition, .. } => frame.flags.holds(condition)?,
@@ -609,6 +632,40 @@ impl Interpreter<'_> {
             return Err(format!("native {name} leaves an owned heap mapping"));
         }
         Ok(actual)
+    }
+
+    // The word is in the top operand slot, which also receives the result.
+    fn inline_rotate(
+        &mut self,
+        frame: &mut Frame,
+        expected: &Call,
+        rotate: rotate::Literal,
+    ) -> Check<()> {
+        let [Argument::Words(value), Argument::Words(amount)] = expected.args.as_slice() else {
+            return Err("inline rotate lacks two typed argument words".into());
+        };
+        let slot = frame.base + frame.sp()?;
+        if !contains(&frame.stack_range()?, &(slot..slot + 8)) {
+            return Err("inline rotate lacks its operand slot".into());
+        }
+        let actual = scalar_word(self.stack.read(slot, 8)?)?;
+        if value.as_slice() != [actual] || amount.as_slice() != [u64::from(rotate.amount)] {
+            return Err("inline rotate argument differs from the typed core".into());
+        }
+        let result = if rotate.width == 32 {
+            u64::from((actual as u32).rotate_right(u32::from(rotate.amount)))
+        } else {
+            actual.rotate_right(u32::from(rotate.amount))
+        };
+        // A 32-bit rotate keeps the upper half of the slot, which must be zero.
+        if (rotate.width == 32 && actual > u64::from(u32::MAX))
+            || !expected.events.is_empty()
+            || !matches!(&expected.result, Some(Outcome::Words(words)) if words.as_slice() == [result])
+        {
+            return Err("inline rotate result or effects differ from the typed core".into());
+        }
+        frame.flags = Flags::default();
+        self.stack.write(slot, 8, scalar(result))
     }
 
     // A result word at a return, in its register or its indirect slot.
@@ -1684,17 +1741,27 @@ impl Interpreter<'_> {
                         (signed(value, width) >> count) as u64,
                         value >> (count - 1) & 1 == 1,
                     ),
+                    Shift::RotateRight => {
+                        let result = value >> count | value << (width - count);
+                        (result, sign(result & mask(width), width))
+                    }
                 };
                 let result = result & mask(width);
                 let overflow = (count == 1).then(|| match operation {
                     Shift::Left => sign(result, width) != carry,
                     Shift::Right => sign(value, width),
                     Shift::ArithmeticRight => false,
+                    Shift::RotateRight => carry != (result >> (width - 2) & 1 == 1),
                 });
-                frame.flags = Flags {
-                    carry: Some(carry),
-                    overflow,
-                    ..Flags::logic(result, width)
+                // A rotate changes only the carry and overflow flags.
+                frame.flags = if operation == Shift::RotateRight {
+                    Flags { carry: Some(carry), overflow, ..Flags::default() }
+                } else {
+                    Flags {
+                        carry: Some(carry),
+                        overflow,
+                        ..Flags::logic(result, width)
+                    }
                 };
                 self.write_place(frame, operand, width, scalar(result), events)
             }

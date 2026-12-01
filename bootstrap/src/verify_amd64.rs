@@ -24,15 +24,16 @@ use std::{
 };
 
 use super::{
-    CallSite, LinkedFunctions, SourceCall, block_calls, provider_calls, scalar_check_order,
+    CallSite, LinkedFunctions, SourceCall, block_calls, check_rotate_site, provider_calls,
+    scalar_check_order,
 };
 use crate::{
-    amd64_decode::{self, Instruction, Kind},
+    amd64_decode::{self, Count, Instruction, Kind, Memory, Place, RSP, Shift},
     darwin_amd64::Adapter,
     host::Import,
     ir::{Callee, Program},
     macho_amd64::{self, Lowering, SelfHosted},
-    native_validate::{self, LinkedCall, memory},
+    native_validate::{self, LinkedCall, memory, rotate},
     target::Target,
 };
 use truss::digest::{Digest, sha256};
@@ -198,8 +199,30 @@ fn bind_graph(image: &SelfHosted<'_>, program: &Program, scoped: bool) -> Result
     bind_stubbed(image, program, scoped, None)
 }
 
+/// The inline rotate that an instruction of the self-hosted lowering forms.
+/// The x86-64 macOS lowering replaces a call of the rotate leaf with a
+/// literal amount by a rotate of the top operand slot, and no other
+/// operation of the lowering rotates.
+pub(crate) fn inline_rotate(instruction: Instruction) -> Option<rotate::Literal> {
+    match instruction.kind {
+        Kind::Shift {
+            operation: Shift::RotateRight,
+            width: width @ (32 | 64),
+            operand: Place::Memory(Memory { base: Some(RSP), index: None, displacement: 0 }),
+            count: Count::Immediate(amount),
+        } => Some(rotate::Literal { width, amount, source: 0, destination: 0, xor_with: None }),
+        _ => None,
+    }
+}
+
 // ud2
 const STUB: [u8; 2] = [0x0f, 0x0b];
+
+// What a source call became in the linked text.
+enum NativeCall<'a> {
+    Entry(&'a Range<usize>),
+    Rotate(rotate::Literal),
+}
 
 fn bind_stubbed(
     image: &SelfHosted<'_>,
@@ -253,8 +276,8 @@ fn bind_stubbed(
             let mut targets = Vec::new();
             for site in sites {
                 match site {
-                    CallSite::Call(Callee::Function(function), _) => {
-                        targets.push(SourceCall::direct(function))
+                    CallSite::Call(Callee::Function(function), amount) => {
+                        targets.push(SourceCall { function, amount })
                     }
                     CallSite::Call(Callee::ParallelEach(id), _) => {
                         targets.extend([SourceCall::direct(id), SourceCall::direct(id)])
@@ -286,11 +309,17 @@ fn bind_stubbed(
             .map_err(|error| format!("linked body of {}: {error}", function.name))?;
         for &(at, instruction) in &instructions {
             starts.insert(at);
+            if let Some(literal) = inline_rotate(instruction)
+                && image.lowering == Lowering::SelfHosted
+            {
+                actual.push((at - range.start, NativeCall::Rotate(literal)));
+                continue;
+            }
             let Kind::Call(destination) = instruction.kind else {
                 continue;
             };
             if let Some(&target) = entries.get(&destination) {
-                actual.push((at - range.start, target));
+                actual.push((at - range.start, NativeCall::Entry(target)));
             } else if let Some(&adapter) = image.adapters.get(&destination).filter(|_| scoped) {
                 adapters.insert(at, adapter);
             } else {
@@ -326,8 +355,21 @@ fn bind_stubbed(
             ));
         }
         let mut sites = Vec::new();
-        for (source, (offset, target)) in expected.into_iter().zip(actual) {
+        for (source, (offset, native)) in expected.into_iter().zip(actual) {
             let callee = source.function;
+            let target = match native {
+                NativeCall::Entry(target) => target,
+                NativeCall::Rotate(literal) => {
+                    check_rotate_site(program, &source, literal)?;
+                    sites.push(LinkedCall {
+                        offset,
+                        function: callee,
+                        rotate: Some(literal),
+                        record_probe: None,
+                    });
+                    continue;
+                }
+            };
             if bound
                 .get(&callee)
                 .is_some_and(|previous| previous != target)
@@ -469,7 +511,9 @@ pub(crate) fn check_program_bytes<'a>(
         (borrowed, wide, indirect)
     };
     let (borrowed, wide, _) = shapes(&linked);
-    if !borrowed && !wide {
+    // The symbolic scalar machine does not admit an inline rotate.
+    let rotates = linked.calls.values().flatten().any(|call| call.rotate.is_some());
+    if !borrowed && !wide && !rotates {
         // A scalar call graph is validated for every admitted input.
         verify_scalar(&image, program, &linked)?;
         let caller = &program.functions[program.executable_entry()?];
@@ -660,6 +704,9 @@ pub(crate) fn verify_function_bytes(
         .iter()
         .all(|ty| ty.borrow_mutability().is_none());
     let claim = if scalar {
+        if linked.calls[&id].iter().any(|call| call.rotate.is_some()) {
+            return Err("symbolic scalar validation does not admit an inline rotate".into());
+        }
         native_validate::validate_composed_amd64(
             function,
             image.text,

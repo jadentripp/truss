@@ -134,7 +134,23 @@ fn released_part(
     let expected = verify_image::provider_calls(&program.functions[id], heap)?;
     let mut calls = expected.into_iter();
     let mut relocations = Vec::with_capacity(body.relocations.len());
+    // A call with a literal rotate amount has no relocation. Its rotate
+    // takes the call's place in source order.
+    let range = 0..body.instructions.len();
+    let rotates: BTreeMap<_, _> = amd64::decode_function(&body.instructions, &range)?
+        .into_iter()
+        .filter_map(|(at, instruction)| Some((at, amd64::inline_rotate(instruction)?)))
+        .collect();
+    let mut rotates = rotates.into_iter().peekable();
+    let mut check_rotates = |before: usize, calls: &mut std::vec::IntoIter<_>| -> Result<(), String> {
+        while let Some((_, rotate)) = rotates.next_if(|&(at, _)| at < before) {
+            let call = calls.next().ok_or("released body has an unexpected inline rotate")?;
+            verify_image::check_rotate_site(program, &call, rotate)?;
+        }
+        Ok(())
+    };
     for (&offset, target) in &body.relocations {
+        check_rotates(offset, &mut calls)?;
         let target = match target {
             Destination::Trap => {
                 return Err("released x86-64 body names a shared trap".into());
@@ -165,6 +181,7 @@ fn released_part(
         };
         relocations.push((offset, target));
     }
+    check_rotates(usize::MAX, &mut calls)?;
     if calls.next().is_some() {
         return Err(format!(
             "released body lacks an approved call in {operation:?}"

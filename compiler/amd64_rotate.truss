@@ -1,0 +1,57 @@
+// Copyright Bret Taylor
+
+// The x86-64 macOS lowering of the rotate leaf and of its calls with a
+// literal amount, which the ARM64 lowering also keeps out of a call frame.
+// The Linux lowering keeps every call.
+
+// The rotate entries of a program for the macOS profile, and none otherwise.
+function amd64_rotate_catalog(
+    words: &Slice<UnsignedWord>, entries: &mutable Slice<UnsignedWord>, profile: UnsignedWord,
+) -> UnsignedWord effects { read(words), read(entries), write(entries) } {
+    if profile != AMD64_DARWIN_PROFILE { return 0 }
+    a64_inline_catalog(words, entries)
+}
+
+// The width of the rotate leaf whose function record is at the cursor.
+function amd64_leaf_rotate_width(
+    words: &Slice<UnsignedWord>, at: UnsignedWord, rotates: &Slice<UnsignedWord>,
+) -> UnsignedWord effects { read(words), read(rotates) } {
+    if rotates.len == 0 or words[at] != 1 or words[at + 2] != 2 or words[at + 3] != 2 { return 0 }
+    a64_leaf_rotate_width(&words[at..words.len])
+}
+
+// The width of a literal amount at the cursor that its rotate call consumes.
+function amd64_literal_rotate_width(
+    words: &Slice<UnsignedWord>, at: UnsignedWord, rotates: &Slice<UnsignedWord>,
+) -> UnsignedWord effects { read(words), read(rotates) } {
+    if rotates.len == 0 or words[at] != 3 or words.len - at < 8 { return 0 }
+    a64_rotate_call_width(words, at + 4, rotates)
+}
+
+// The word is in the operand slot beneath the amount, which is nearest the
+// return address. Unsigned n - 1 < width - 1 excludes zero as well as
+// amounts at or above the width.
+function amd64_leaf_rotate(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, width: UnsignedWord)
+    -> () effects { write(code), read(out), write(out) } {
+    amd64_put(code, out, 4, 608996168) // mov rcx, [rsp + 8]
+    amd64_put(code, out, 1, 8)
+    amd64_put(code, out, 4, 4282486088) // lea rax, [rcx - 1]
+    amd64_put(code, out, 3, 16286536) // cmp rax, imm8
+    amd64_put(code, out, 1, width - 1)
+    amd64_put(code, out, 4, 114 + 512 + 65536 * AMD64_UD2) // jb over ud2
+    amd64_put(code, out, 4, 608471880) // mov rax, [rsp + 24]
+    amd64_put(code, out, 1, 24)
+    if width == 64 { amd64_put(code, out, 1, 72) }
+    amd64_put(code, out, 2, 51411) // ror rax, cl or ror eax, cl
+    amd64_put(code, out, 1, 195) // ret
+}
+
+// Rotate the word in the top operand slot in place. A 32-bit word keeps the
+// zero upper half of its slot.
+function amd64_inline_rotate(
+    code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, width: UnsignedWord, amount: UnsignedWord,
+) -> () effects { write(code), read(out), write(out) } {
+    if width == 64 { amd64_put(code, out, 1, 72) }
+    amd64_put(code, out, 3, 2362561) // ror [rsp], imm8
+    amd64_put(code, out, 1, amount)
+}

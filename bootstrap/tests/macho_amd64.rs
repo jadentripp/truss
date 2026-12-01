@@ -47,7 +47,7 @@ impl Fixture {
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
             "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" | "scalar-calls"
-            | "cyclic-probe" | "byte-fold" | "packed-heap" => {
+            | "cyclic-probe" | "byte-fold" | "packed-heap" | "rotates" => {
                 fixtures.join("darwin-amd64").join(name)
             }
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
@@ -1698,4 +1698,48 @@ fn amd64_macos_bootstrap_probe_transfers_to_identical_relocated_bodies() {
     ] {
         assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
     }
+}
+
+// The x86-64 macOS lowering keeps the rotate leaf out of a frame and
+// replaces its calls with a literal amount by a rotate of the operand slot,
+// as the ARM64 lowering does.
+#[test]
+fn amd64_macos_self_hosted_rotates_inline_their_literal_calls() {
+    let fixture = Fixture::new();
+    let (package, image) = self_hosted_image(&fixture, "rotates");
+    // ror dword [rsp], 1; ror qword [rsp], 63; ror dword [rsp], 8
+    let sites: [&[u8]; 3] =
+        [&[0xc1, 0x0c, 0x24, 1], &[0x48, 0xc1, 0x0c, 0x24, 63], &[0xc1, 0x0c, 0x24, 8]];
+    for site in sites {
+        assert_eq!(image.windows(site.len()).filter(|window| window == &site).count(), 1);
+    }
+    let report = scope_report(&package, &image, &[]);
+    assert!(report.starts_with("verified main's closed execution\n"), "{report}");
+    // The leaf that a literal call never reaches is outside the call graph.
+    for (name, bound) in [("rotate32", false), ("rotate64", true), ("mix", true), ("main", true)] {
+        assert_eq!(report.contains(&format!("function {name} at __text+")), bound, "{name}\n{report}");
+    }
+    // ror rax, cl; ret ends the 64-bit leaf, which mix calls with its amount.
+    let leaf = reported_function(&report, "rotate64");
+    assert!(image[leaf.clone()].ends_with(&[0x48, 0xd3, 0xc8, 0xc3]));
+    assert_eq!(leaf.len(), 26);
+
+    let at = |site: &[u8]| image.windows(site.len()).position(|window| window == site).unwrap();
+    let mut amount = image.clone();
+    amount[at(sites[1]) + 4] = 62;
+    reject_scope(&package, &amount, &[], "inline rotate differs from the approved callee or admitted literal shift");
+    let mut width = image.clone();
+    width[at(sites[1])] = 0x90; // nop; ror dword [rsp], 63
+    reject_scope(&package, &width, &[], "inline rotate differs from the approved callee or admitted literal shift");
+    let mut bound = image.clone();
+    bound[leaf.start + 12] = 62; // cmp rax, 62 admits one amount fewer
+    let unchanged = scope_report(&package, &bound, &[]);
+    assert!(unchanged.contains("function rotate64 at __text+"));
+    let mut direction = image.clone();
+    direction[leaf.end - 2] = 0xc0; // rol rax, cl
+    assert!(!verify_scope(&package, &direction, &[]).status.success());
+
+    let error = function_claim(&package, &image, "main").unwrap_err();
+    assert!(error.contains("symbolic scalar validation does not admit an inline rotate"), "{error}");
+    assert!(function_claim(&package, &image, "mix").is_ok());
 }

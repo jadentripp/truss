@@ -60,6 +60,7 @@ pub(crate) enum Shift {
     Left,
     Right,
     ArithmeticRight,
+    RotateRight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -374,6 +375,7 @@ pub(crate) fn decode(text: &[u8], pc: usize) -> Check<Instruction> {
         0xc0 | 0xc1 | 0xd1 | 0xd3 => {
             let (register, operand) = modrm(&mut cursor, prefix)?;
             let operation = match register & 7 {
+                1 => Shift::RotateRight,
                 4 => Shift::Left,
                 5 => Shift::Right,
                 7 => Shift::ArithmeticRight,
