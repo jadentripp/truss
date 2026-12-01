@@ -1,0 +1,17 @@
+contract Hash {
+    model function key_fingerprint(key: Seq<UInt8>, length: UInt64) -> UInt64
+        requires length <= key.len
+        decreases length
+    {
+        if length == 0 { 14695981039346656037 } else {
+            wrapping_multiply<UInt64>(
+                bitwise_xor<UInt64>(key_fingerprint(key, length - 1), key[length - 1]),
+                1099511628211,
+            )
+        }
+    }
+
+    function fingerprint(key: &Slice<UInt8>) -> UInt64 effects { read(key) }
+        ensures result == key_fingerprint(snapshot(key), key.len)
+        terminates
+}

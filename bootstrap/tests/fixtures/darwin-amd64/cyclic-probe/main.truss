@@ -1,0 +1,40 @@
+record Row { key: UInt64, count: UInt64 }
+function bump(rows: &mutable Slice<Row>, key: UInt64) -> Bool
+    effects { read(rows), write(rows) }
+{
+    let capacity = rows.len
+    if capacity == 0 { return false }
+    let mutable position = key modulo capacity
+    let mutable remaining = capacity
+    while remaining > 0 {
+        let row = rows[position]
+        if row.count == 0 or row.key == key {
+            rows[position] = Row { key: key, count: row.count + 1 }
+            return true
+        }
+        let next = position + 1
+        position = if next == capacity { 0 } else { next }
+        remaining = remaining - 1
+    }
+    false
+}
+function main() -> UInt8 effects { host_io } {
+    let mutable rows = match allocate<Row>(3) {
+        Success(storage) => storage,
+        Error(_) => { return 0 },
+    }
+    defer release_storage(rows)
+    if initialize_next(rows, Row { key: 0, count: 0 }) == false { return 6 }
+    if initialize_next(rows, Row { key: 10, count: 2 }) == false { return 6 }
+    if initialize_next(rows, Row { key: 5, count: 1 }) == false { return 6 }
+    if bump(&mutable rows[0..0], 2) { return 1 }
+    if bump(&mutable rows, 2) == false { return 2 }
+    if bump(&mutable rows, 10) == false { return 3 }
+    if bump(&mutable rows, 6) { return 4 }
+    if bump(&mutable rows[1..2], 18446744073709551615) { return 7 }
+    let first = rows[0]
+    let second = rows[1]
+    let third = rows[2]
+    if first.key == 2 and first.count == 1 and second.key == 10 and second.count == 3
+        and third.key == 5 and third.count == 1 { 0 } else { 5 }
+}

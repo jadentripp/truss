@@ -1,0 +1,4 @@
+function main() -> UInt8 imports H = Hash {
+    let key: [UInt8; 3] = [102, 111, 111]
+    if H.fingerprint(&key) == 15902901984413996407 { 0 } else { 1 }
+}

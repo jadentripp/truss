@@ -1,0 +1,4 @@
+package "fold" {
+    requires Hash from "demo/hash" version "1.0.0"
+    bind Hash to provider "demo/fnv" version "1.0.0"
+}

@@ -617,6 +617,29 @@ fn memory_claim(
     use memory::Premise;
     let function = &program.functions[id];
     let function_name = &function.name;
+    if function_name == "fingerprint_compositional"
+        || (function_name == "fingerprint"
+            && function.representation_scope.is_some()
+            && crate::core_derivation::check_fingerprint_model(program, id).is_ok())
+    {
+        return memory::byte_fingerprint_amd64::verify(text, program, id, linked).map_err(
+            |error| format!("linked byte fingerprint differs from {function_name}: {error}"),
+        );
+    }
+    if function_name == "publish_vacancy" {
+        return memory::word_fill_amd64::verify_store(text, program, id, linked).map_err(|error| {
+            format!("linked vacancy store differs from {function_name}: {error}")
+        });
+    }
+    if memory::word_fill::admits(function) {
+        return memory::word_fill_amd64::verify(text, program, id, linked)
+            .map_err(|error| format!("linked word fill differs from {function_name}: {error}"));
+    }
+    if memory::record_probe::admits(function) {
+        return memory::record_probe_amd64::verify(text, program, id, linked).map_err(|error| {
+            format!("linked cyclic record probe differs from {function_name}: {error}")
+        });
+    }
     let cache_step = function_name == "proof_cache_decode_step";
     let premise = if cache_step || memory::is_byte_slice(function) {
         memory::verify_linked_slice_amd64(

@@ -27,6 +27,8 @@ mod buffer_model;
 mod byte_count;
 #[path = "native_memory/byte_fingerprint.rs"]
 pub(crate) mod byte_fingerprint;
+#[path = "native_memory/byte_fingerprint_amd64.rs"]
+pub(crate) mod byte_fingerprint_amd64;
 #[path = "native_memory/cache_step.rs"]
 mod cache_step;
 #[path = "native_memory/machine.rs"]
@@ -37,10 +39,14 @@ mod machine_amd64;
 mod program;
 #[path = "native_memory/record_probe.rs"]
 pub(crate) mod record_probe;
+#[path = "native_memory/record_probe_amd64.rs"]
+pub(crate) mod record_probe_amd64;
 #[path = "native_memory/source.rs"]
 mod source;
 #[path = "native_memory/word_fill.rs"]
 pub(crate) mod word_fill;
+#[path = "native_memory/word_fill_amd64.rs"]
+pub(crate) mod word_fill_amd64;
 
 pub(crate) use program::{MAX_ALLOCATION_BYTES, MAX_HEAP_REQUESTS};
 pub use program::{verify_heap, verify_heap_amd64, verify_program, verify_program_amd64};

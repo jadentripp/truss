@@ -1,0 +1,22 @@
+implementation Fnv of Hash {
+    function fingerprint(key: &Slice<UInt8>) -> UInt64 {
+        let mutable hash: UInt64 = 14695981039346656037
+        let mutable index: UInt64 = 0
+        proof { assert unfold(key_fingerprint(snapshot(key), index)) }
+        while index < key.len
+            invariant index <= key.len
+            invariant hash == key_fingerprint(snapshot(key), index)
+            decreases key.len - index
+        {
+            let next = index + 1
+            proof { assert unfold(key_fingerprint(snapshot(key), next)) }
+            hash = wrapping_multiply(bitwise_xor(hash, UInt64(key[index])), 1099511628211)
+            proof {
+                assert hash == wrapping_multiply<UInt64>(
+                    bitwise_xor<UInt64>(key_fingerprint(snapshot(key), index), key[index]), 1099511628211)
+            }
+            index = next
+        }
+        hash
+    }
+}

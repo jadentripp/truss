@@ -46,9 +46,8 @@ impl Fixture {
         let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
-            "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" | "scalar-calls" => {
-                fixtures.join("darwin-amd64").join(name)
-            }
+            "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" | "scalar-calls"
+            | "cyclic-probe" | "byte-fold" => fixtures.join("darwin-amd64").join(name),
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
             _ => fixtures.join("linux-amd64").join(name),
         };
@@ -63,7 +62,7 @@ impl Fixture {
         ) {
             fetch_fixture(&path);
         }
-        if matches!(name, "indirect" | "mutable-loan") {
+        if matches!(name, "indirect" | "mutable-loan" | "byte-fold") {
             success(
                 Command::new("cp")
                     .arg("-R")
@@ -1421,4 +1420,105 @@ fn amd64_macos_replays_a_heap_release_and_links_its_bodies() {
         assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
     }
     assert_eq!(Command::new(&image).status().unwrap().code(), Some(0));
+}
+
+// The claim of a named-function verification, or its diagnostic.
+fn function_claim(package: &Path, image: &[u8], name: &str) -> Result<String, String> {
+    let result = verify_scope(package, image, &["--function", name]);
+    if result.status.success() {
+        Ok(String::from_utf8(result.stdout).unwrap())
+    } else {
+        Err(String::from_utf8_lossy(&result.stderr).into_owned())
+    }
+}
+
+fn claimed_function(report: &str, name: &str) -> std::ops::Range<usize> {
+    let line = report
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("verified linked x86-64 body of {name} at __text+")))
+        .unwrap_or_else(|| panic!("{name}: {report}"));
+    let (start, end) = line.split_once("..").unwrap();
+    let offset = |text: &str| usize::from_str_radix(text.trim_start_matches("0x"), 16).unwrap();
+    TEXT + offset(start)..TEXT + offset(end)
+}
+
+#[test]
+fn amd64_macos_self_hosted_loops_match_their_models_by_cutpoint_induction() {
+    let fixture = Fixture::new();
+
+    // A symbolic-length fill with its linked helper.
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fill = fixture.0.join("clear-words");
+    fs::create_dir(&fill).unwrap();
+    for file in ["main.truss", "package.truss"] {
+        fs::copy(checkout.join("tests/fixtures/clear-words").join(file), fill.join(file)).unwrap();
+    }
+    success(truss("lock", &fill).arg("--offline"));
+    let image = self_hosted_build(&fixture, &fill, "clear-words");
+    let report = function_claim(&fill, &image, "clear_words").unwrap();
+    for claim in [
+        "scope symbolic-length UInt64 slice fill, including linked helper clear_at at __text+0xe..",
+        "claim loop entry, back edge, and exit establish termination, zero-filled extent, returned extent",
+        "helper claim one in-bounds UInt64 read followed by one zero write to the same cell",
+        "core-model-sha256 ",
+    ] {
+        assert!(report.contains(claim), "{claim}\n{report}");
+    }
+    // A helper that writes one instead of zero, and a loop that skips a cell.
+    let helper = TEXT + ENTRY..claimed_function(&report, "clear_words").start;
+    let stored = replace_in(&image, helper, &literal(0), &literal(1));
+    assert!(function_claim(&fill, &stored, "clear_words")
+        .unwrap_err()
+        .contains("linked word fill differs from clear_words"));
+    let skipped = replace_in(&image, claimed_function(&report, "clear_words"), &literal(1), &literal(2));
+    assert!(function_claim(&fill, &skipped, "clear_words")
+        .unwrap_err()
+        .contains("word fill back edge must advance one cell"));
+
+    // A read-only byte fold of a provider.
+    let (fold, image) = self_hosted_image(&fixture, "byte-fold");
+    let report = function_claim(&fold, &image, "fingerprint").unwrap();
+    for claim in [
+        "scope selected linked read-only byte fingerprint",
+        "claim termination, one in-bounds byte read per element in order, wrapping 64-bit XOR-and-multiply fold",
+        "core-model-sha256 ",
+    ] {
+        assert!(report.contains(claim), "{claim}\n{report}");
+    }
+    let body = claimed_function(&report, "fingerprint");
+    let prime = replace_in(&image, body.clone(), &literal(1_099_511_628_211), &literal(1_099_511_628_213));
+    assert!(function_claim(&fold, &prime, "fingerprint")
+        .unwrap_err()
+        .contains("byte fold must multiply the mixed word by its prime"));
+    // xor rax, rcx becomes or rax, rcx.
+    let mixed = replace_in(&image, body, &[0x48, 0x31, 0xc8], &[0x48, 0x09, 0xc8]);
+    assert!(function_claim(&fold, &mixed, "fingerprint")
+        .unwrap_err()
+        .contains("linked byte fingerprint differs from fingerprint"));
+
+    // A cyclic probe over two-word records.
+    let (probe, image) = self_hosted_image(&fixture, "cyclic-probe");
+    let report = function_claim(&probe, &image, "bump").unwrap();
+    for claim in [
+        "scope symbolic-length cyclic probe over two-UInt64 records",
+        "count-overflow trap before any write, exact key/count reads and ordered count/key writes",
+    ] {
+        assert!(report.contains(claim), "{claim}\n{report}");
+    }
+    let body = claimed_function(&report, "bump");
+    // mov [rdi + 8], rax becomes a store over the key.
+    let count = replace_in(&image, body.clone(), &[0x48, 0x89, 0x47, 0x08], &[0x48, 0x89, 0x47, 0x00]);
+    assert!(function_claim(&probe, &count, "bump")
+        .unwrap_err()
+        .contains("linked cyclic record probe differs from bump"));
+    // The wrap to row zero becomes a wrap to row one.
+    let wraps: Vec<_> = body
+        .clone()
+        .filter(|&at| image[at..at + 10] == literal(0)[..])
+        .collect();
+    let mut wrapped = image.clone();
+    let last = *wraps.last().unwrap();
+    wrapped[last + 2] = 1;
+    let error = function_claim(&probe, &wrapped, "bump").unwrap_err();
+    assert!(error.contains("linked cyclic record probe differs from bump"), "{error}");
 }
