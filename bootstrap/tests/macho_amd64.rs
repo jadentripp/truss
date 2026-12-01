@@ -49,7 +49,10 @@ impl Fixture {
         for file in ["main.truss", "package.truss", LOCK] {
             fs::copy(source.join(file), path.join(file)).unwrap();
         }
-        if matches!(name, "bytes" | "regions" | "owned-aggregates" | "image-identity") {
+        if matches!(
+            name,
+            "bytes" | "regions" | "owned-aggregates" | "owned-storage" | "image-identity"
+        ) {
             fetch_fixture(&path);
         }
         if matches!(name, "indirect" | "mutable-loan") {
@@ -312,6 +315,7 @@ fn amd64_macos_checked_lowering_fixtures_replay_verify_and_run() {
     for name in [
         "bitwise",
         "borrowed-result",
+        "bytes",
         "checked-integer",
         "compact-records",
         "indirect",
@@ -319,6 +323,8 @@ fn amd64_macos_checked_lowering_fixtures_replay_verify_and_run() {
         "large-frame",
         "masked-modulo",
         "mutable-loan",
+        "owned-aggregates",
+        "owned-storage",
         "record-storage",
         "self-hosted-record-array",
         "signed-integer",
@@ -353,4 +359,125 @@ fn amd64_macos_rejects_local_call_redirection() {
     let delta = i32::try_from(new_target as i64 - (site + 5) as i64).unwrap();
     redirected[site + 1..site + 5].copy_from_slice(&delta.to_le_bytes());
     reject_image(&package, redirected, "changed amd64 call destination");
+}
+
+// The names of the adapters that an image reaches, found by changing the
+// first byte of each call destination and reading the verifier's finding. A
+// local function reports changed program text.
+fn reached_adapters(package: &Path, image: &[u8]) -> Vec<String> {
+    let mut targets: Vec<_> = calls(image)
+        .map(|(_, target)| target)
+        .filter(|&target| target >= TEXT + ENTRY && target < text_end(image))
+        .collect();
+    targets.sort_unstable();
+    targets.dedup();
+    let changed = package.join("mutated.macho");
+    let mut names = Vec::new();
+    for target in targets {
+        fs::write(&changed, flipped(image, target)).unwrap();
+        let result = truss("verify", package).arg("--image").arg(&changed).output().unwrap();
+        assert!(!result.status.success());
+        let finding = String::from_utf8_lossy(&result.stderr).trim().to_owned();
+        if let Some(name) = finding
+            .strip_prefix("truss: changed amd64 ")
+            .and_then(|rest| rest.strip_suffix(" adapter"))
+        {
+            names.push(name.to_owned());
+        } else {
+            assert_eq!(finding, "truss: changed amd64 program text");
+        }
+    }
+    names.sort();
+    names
+}
+
+#[test]
+fn amd64_macos_regions_replay_run_and_verify_mapping_adapters() {
+    let fixture = Fixture::new();
+    let package = fixture.package("regions");
+    let path = locked_fixture_image(&package, "linux-regions");
+    let image = fs::read(&path).unwrap();
+    assert_eq!(reached_adapters(&package, &image), ["runtime_map", "runtime_unmap"]);
+
+    let result = Command::new(&path).output().unwrap();
+    assert_eq!(result.status.code(), Some(42));
+    assert!(result.stdout.is_empty() && result.stderr.is_empty());
+
+    let source = package.join("main.truss");
+    let valid = fs::read_to_string(&source).unwrap();
+    let invalid = valid.replace(
+        "Memory.release(grown)",
+        "Memory.release(grown)\n    Memory.release(grown)",
+    );
+    assert_ne!(invalid, valid);
+    fs::write(source, invalid).unwrap();
+    let result = truss("build", &package)
+        .args(["--offline", "--locked"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("may be uninitialized"),
+        "{result:?}"
+    );
+    assert_eq!(fs::read(path).unwrap(), image);
+}
+
+#[test]
+fn amd64_macos_image_identity_reads_the_loaded_uuid() {
+    let fixture = Fixture::new();
+    let package = fixture.package("image-identity");
+    let path = locked_fixture_image(&package, "linux-image-identity");
+    let image = fs::read(&path).unwrap();
+    assert_eq!(reached_adapters(&package, &image), ["byte_write", "process_image_uuid"]);
+
+    // Find LC_UUID among the load commands.
+    let mut at = 32;
+    let uuid = loop {
+        let (command, size) = (word(&image, at), word(&image, at + 4));
+        if command == 27 {
+            break image[at + 8..at + 24].to_vec();
+        }
+        at += size;
+    };
+    assert!(uuid.iter().any(|&byte| byte != 0));
+    let result = Command::new(&path).output().unwrap();
+    assert_eq!(result.status.code(), Some(42));
+    assert_eq!(result.stdout, uuid);
+
+    reject_image(&package, flipped(&image, at + 8), "changed amd64 Mach-O image");
+}
+
+#[test]
+fn amd64_macos_scoped_threads_and_channels_replay_run_and_verify() {
+    let fixture = Fixture::new();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let source = checkout.join("programs/parallel-pipeline");
+    let package = fixture.0.join("parallel-pipeline");
+    fs::create_dir(&package).unwrap();
+    for file in ["main.truss", "worker.truss", "package.truss", LOCK] {
+        fs::copy(source.join(file), package.join(file)).unwrap();
+    }
+    fetch_fixture(&package);
+    let path = locked_fixture_image(&package, "parallel-pipeline");
+    let image = fs::read(&path).unwrap();
+    let adapters = reached_adapters(&package, &image);
+    for runtime in [
+        "runtime_channel_create",
+        "runtime_channel_receive",
+        "runtime_channel_reclaim",
+        "runtime_channel_send",
+        "runtime_thread_join",
+        "runtime_thread_spawn",
+    ] {
+        assert!(adapters.iter().any(|name| name == runtime), "{runtime}: {adapters:?}");
+    }
+    for _ in 0..8 {
+        let result = Command::new(&path).output().unwrap();
+        assert_eq!(result.status.code(), Some(0));
+        assert_eq!(
+            result.stdout,
+            b"parallel pipeline verified both frames, backpressure, and cancellation\n"
+        );
+    }
 }
