@@ -49,8 +49,12 @@ standard-stream write contract and a returned short write leaves the
 HTTP result intact. [Structured log format](../../../library/log/structured/README.md) · [Log sink](../../../library/log/sink/README.md)
 
 Run the focused checkout check with the approved Rustls library, the
-pinned ARM64 PostgreSQL image, and a Python interpreter with TLS 1.3
-support. The OpenSSL executable generates the test certificates.
+pinned PostgreSQL image for the host architecture, and a Python interpreter
+with TLS 1.3 support. The runner selects the ARM64 or x86-64 macOS target,
+package lock, and native lock from the host. The OpenSSL 3 executable
+generates the test certificates. `TRUSS_DOCKER_CONTEXT` names a Docker
+context other than `desktop-linux`, and the context must be able to mount
+the temporary directory.
 The optional last argument selects a staged compiler trial.
 `TRUSS_NATIVE_BOOTSTRAP` and `TRUSS_NATIVE_SELF_HOSTED` select existing
 compiler binaries. The runner checks the published native lock and verifies
