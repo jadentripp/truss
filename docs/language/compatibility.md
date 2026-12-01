@@ -23,13 +23,13 @@ The current caller proof identifies each directly required contract package by t
 | Published package proof | Both compilers require canonical `truss-proof-v1` text for `package.proof`. They replay its claim inventory and checked witnesses against the package and its pinned dependencies. [Package proof standard](../compiler/packages-and-evidence.md#text-format) |
 | Local proof receipt | Affine wire version 1 for one bounded chunk and version 2 for a bundle of bounded chunks. Receipt keys can change with the checker’s obligations. Use the same toolchain that produced a receipt when reproducing its replay result. |
 
-## Native provider artifacts on ARM64 macOS
+## Native provider artifacts on macOS
 
 | Input | Accepted versions and scope |
 | --- | --- |
 | Native lock | `truss-bootstrap-native-lock-v1` with approved provider release digests and the canonical source lock. `truss-bootstrap lock-providers` writes it and `link-providers` checks it. |
 | Exported caller proof | The bootstrap issues version 2 for place-based steps and version 3 for typed model arguments. It reads versions 1 through 3 for the indicated target. Each replays affine obligations against the caller and required contracts. Versions 2 and 3 check the recorded derivation steps. |
-| Native provider release | Versions 3 through 6 declare per-operation widths and call ABI revision 1 (registers) or 2 (including stack arguments and indirect results). Versions 4 and 6 include replayable closed heap probes and audited Darwin mapping relocations. Versions 5 and 6 carry portable generic specialization keys. The tools also read version 2 relocatable releases under the original register ABI. `check-provider` accepts version 1 exact linked bodies for the approved image under the original ABI. |
+| Native provider release | Versions 3 through 6 declare per-operation widths and call ABI revision 1 (registers) or 2 (including stack arguments and indirect results). An x86-64 macOS release declares revision 3, the operand-slot convention, and names its target after the format magic. Versions 4 and 6 include replayable closed heap probes and audited Darwin mapping relocations. Versions 5 and 6 carry portable generic specialization keys. The tools also read version 2 relocatable releases under the original register ABI. `check-provider` accepts version 1 exact linked bodies for the approved image under the original ABI. |
 
 Versions 2 and 3 support verification of existing generic images and relinking of builtin scalar specializations. To relink another specialization from either version, republish the approved native image with portable specialization keys and approve its new artifact pin. For version 4, the linker recovers portable keys by replaying the embedded probe. [Provider releases](../compiler/packages-and-evidence.md#provider-releases)
 

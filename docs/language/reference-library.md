@@ -16,8 +16,8 @@ Browse the [standard-library index](../../library/README.md) for package source 
 | [I/O](../../library/io/) | Native byte paths, validated relative path components, files and rooted directories, reusable byte windows, and counted transfers through native file and pipe streams. |
 | [Network](../../library/network/) | IPv4 and IPv6 addresses, DNS resolution and message framing, TCP, UDP, Unix pathname streams and readiness, TLS streams and readiness, URL references, HTTP/1.x dispatch and counted request bodies, shared HTTP routing, conditional static-file responses, and HTTP/2 framing, flow control, response streaming, and HPACK. |
 | [System](../../library/system/) | Clocks, deadlines, cancellation, shutdown signals, counted environment lookup, explicit subprocess environments, deadline-aware child pipe readiness, process workers, and nonblocking pipes. |
-| [Database](../../library/database/) | Shared `Sql` over file-backed SQLite and TLS-protected PostgreSQL with SCRAM on ARM64 Darwin and Linux. Scripted sessions, checked pooling and FIFO admission, and PostgreSQL query cancellation. |
-| [Cryptography](../../library/crypto/) | Streaming SHA-256, HMAC-SHA-256, PBKDF2-SHA-256, and system randomness on ARM64 Darwin and Linux. |
+| [Database](../../library/database/) | Shared `Sql` over file-backed SQLite and TLS-protected PostgreSQL with SCRAM on Darwin and Linux. Scripted sessions, checked pooling and FIFO admission, and PostgreSQL query cancellation. |
+| [Cryptography](../../library/crypto/) | Streaming SHA-256, HMAC-SHA-256, PBKDF2-SHA-256, and system randomness on Darwin and Linux. |
 | [Logging](../../library/log/structured/) | Bounded text or JSON records with levels, typed fields, optional Unix timestamps, and counted delivery to [standard streams](../../library/log/sink/). |
 | [Text](../../library/text/) | Owned validated UTF-8, scalar iteration, boundary-checked copies, counted formatting, Unicode properties, default uppercasing, lowercasing and case folding, NFC and NFD normalization, and regular expressions. |
 | [Testing](../../library/testing/) | Scripted HTTP/1.x handler exchanges. |

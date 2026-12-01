@@ -39,6 +39,7 @@ Managed native imports require a supported target and backend profile. The consu
 | Target | Native lock and profile |
 | --- | --- |
 | ARM64 macOS | `package.native.lock` uses `truss-native-tls-engine-lock-v1` for the Rustls engine at `@loader_path/libtruss-tls-engine.dylib`. |
+| x86-64 macOS | `package.x86_64-apple-darwin.native.lock` uses the same Rustls engine lock for an x86-64 build of the engine. |
 | ARM64 Linux | `package.linux-native.lock` pins the selected TLS engine or SQLite profile, its shared libraries, and its loader. |
 | Linux amd64 | `package.x86_64-unknown-linux-gnu.native.lock` pins the corresponding amd64 profile and native artifacts. |
 
