@@ -5,7 +5,7 @@
 // IDs are one based. Zero represents an unsupported operation or limit.
 
 const PROOF_VALUE_TERM_CAPACITY: UnsignedWord = 1024
-const PROOF_VALUE_PREDICATE_CAPACITY: UnsignedWord = 2048
+const PROOF_VALUE_PREDICATE_CAPACITY: UnsignedWord = 4096
 const PROOF_VALUE_COEFFICIENT_CAPACITY: UnsignedWord = 8192
 const PROOF_VALUE_TERM_BASE: UnsignedWord = 4 + LINEAR_SYMBOLS
 const PROOF_VALUE_PREDICATE_BASE: UnsignedWord = PROOF_VALUE_TERM_BASE + 4 * PROOF_VALUE_TERM_CAPACITY
