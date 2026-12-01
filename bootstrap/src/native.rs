@@ -154,7 +154,7 @@ pub(crate) fn verify_darwin_amd64(
     program: &Program,
     lock: Digest,
     source: Digest,
-    scope: crate::verify_image::amd64::Scope,
+    scope: crate::verify_image::amd64::Scope<'_>,
 ) -> Result<String, String> {
     let image = artifact::read_bytes(path)?;
     // The self-hosted lowering differs from the bootstrap's, so its images

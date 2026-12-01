@@ -30,6 +30,8 @@ use crate::{
 #[path = "native_contract.rs"]
 mod contract;
 
+#[path = "native_validate_amd64.rs"]
+mod amd64;
 #[path = "native_integer.rs"]
 mod integer;
 
@@ -258,7 +260,33 @@ fn validate_body(
         || matches!(function.result, Ty::Signed(_))
         || signed_block(&function.body);
     let machine = decode_body(encoded, shared_trap, calls, signed)?;
+    validate_executions(function, functions, |path, parameters| {
+        execute_machine(&machine, path, parameters, function.result, functions, signed)
+    })
+}
 
+/// Validate a scalar function of a self-hosted x86-64 macOS image.
+pub fn validate_composed_amd64(
+    function: &Function,
+    text: &[u8],
+    range: Range<usize>,
+    calls: &[LinkedCall],
+    functions: &[Function],
+) -> Check<()> {
+    if !admits_body(function, true) {
+        return Err("typed function is outside the admitted native-validation subset".into());
+    }
+    validate_executions(function, functions, |path, parameters| {
+        amd64::execute(text, &range, calls, path, parameters, function.result, functions)
+    })
+}
+
+// Compare every feasible typed-core execution with every feasible native one.
+fn validate_executions(
+    function: &Function,
+    functions: &[Function],
+    mut execute: impl FnMut(Path, Vec<Linear>) -> Check<Vec<Execution>>,
+) -> Check<()> {
     let mut path = Path::new();
     let parameters: Vec<_> = function.locals[..function.parameters]
         .iter()
@@ -302,14 +330,7 @@ fn validate_body(
                 },
             }),
         );
-        native.extend(execute_machine(
-            &machine,
-            path,
-            parameters.clone(),
-            function.result,
-            functions,
-            signed,
-        )?);
+        native.extend(execute(path, parameters.clone())?);
         limit(&source)?;
         limit(&native)?;
     }

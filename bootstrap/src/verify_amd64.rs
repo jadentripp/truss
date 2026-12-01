@@ -16,14 +16,16 @@ use std::{
     ops::Range,
 };
 
-use super::{CallSite, LinkedFunctions, SourceCall, block_calls, provider_calls};
+use super::{
+    CallSite, LinkedFunctions, SourceCall, block_calls, provider_calls, scalar_check_order,
+};
 use crate::{
     amd64_decode::{self, Instruction, Kind},
     darwin_amd64::Adapter,
     host::Import,
     ir::{Callee, Program},
     macho_amd64::{self, SelfHosted},
-    native_validate::{LinkedCall, memory},
+    native_validate::{self, LinkedCall, memory},
     target::Target,
 };
 use truss::digest::{Digest, sha256};
@@ -223,7 +225,33 @@ fn report(
     )
 }
 
-/// Validate the closed execution of `main` in a self-hosted image.
+// Validate each function of a scalar call graph after its callees.
+fn verify_scalar(
+    image: &SelfHosted<'_>,
+    program: &Program,
+    linked: &LinkedFunctions,
+) -> Result<(), String> {
+    let entry = &program.functions[program.executable_entry()?];
+    if entry.parameters != 0 || entry.result != crate::ir::Ty::Unsigned(8) {
+        return Err("native scalar verification requires main() -> UInt8".into());
+    }
+    let LinkedFunctions { ranges, calls } = linked;
+    for id in scalar_check_order(ranges, calls, |_| true)? {
+        let function = &program.functions[id];
+        native_validate::validate_composed_amd64(
+            function,
+            image.text,
+            ranges[&id].clone(),
+            &calls[&id],
+            &program.functions,
+        )
+        .map_err(|error| format!("linked body differs from {}: {error}", function.name))?;
+    }
+    Ok(())
+}
+
+/// Validate `main` in a self-hosted image: a scalar call graph for every
+/// admitted input, and any other closed call graph by its one execution.
 pub(crate) fn verify_program_bytes(
     bytes: &[u8],
     program: &Program,
@@ -232,18 +260,44 @@ pub(crate) fn verify_program_bytes(
 ) -> Result<String, String> {
     let image = macho_amd64::self_hosted(bytes, lock, source)?;
     let mut linked = bind(&image, program)?;
+    // Every argument word travels in an operand slot. Only a result beyond
+    // the result registers changes the shape of a call.
+    let shapes = |linked: &LinkedFunctions| {
+        let bound = || linked.ranges.keys().map(|&id| &program.functions[id]);
+        let borrowed = bound().any(|function| {
+            function.locals[..function.parameters]
+                .iter()
+                .any(|ty| ty.borrow_mutability().is_some())
+        });
+        let wide = bound().any(|function| {
+            function.result.words() > RESULT_REGISTER_WORDS
+                || function.locals[..function.parameters]
+                    .iter()
+                    .map(|ty| ty.words())
+                    .sum::<usize>()
+                    > RESULT_REGISTER_WORDS
+        });
+        let indirect = bound().any(|function| function.result.words() > RESULT_REGISTER_WORDS);
+        (borrowed, wide, indirect)
+    };
+    let (borrowed, wide, _) = shapes(&linked);
+    if !borrowed && !wide {
+        // A scalar call graph is validated for every admitted input.
+        verify_scalar(&image, program, &linked)?;
+        let caller = &program.functions[program.executable_entry()?];
+        let heading = if let [callee] = caller.calls.as_slice() {
+            format!("verified main's call to {}", program.functions[*callee].name)
+        } else {
+            "verified main and its scalar call graph".into()
+        };
+        let scope =
+            "import-free entry call graph with scalar inputs satisfying declared preconditions";
+        return Ok(report(&heading, scope, program, &linked.ranges, bytes, lock, source));
+    }
     let executed =
         memory::verify_program_amd64(image.text, program, &linked.ranges, &linked.calls)?;
     linked.ranges.retain(|id, _| executed.contains(id));
-    // Every argument word travels in an operand slot. Only a result beyond
-    // the result registers changes the shape of a call.
-    let executed = || linked.ranges.keys().map(|&id| &program.functions[id]);
-    let borrowed = executed().any(|function| {
-        function.locals[..function.parameters]
-            .iter()
-            .any(|ty| ty.borrow_mutability().is_some())
-    });
-    let indirect = executed().any(|function| function.result.words() > RESULT_REGISTER_WORDS);
+    let (borrowed, _, indirect) = shapes(&linked);
     let heading = if indirect {
         "verified main and its linked wide calls"
     } else if borrowed {
@@ -347,9 +401,62 @@ pub(crate) fn verify_heap_bytes(
     Ok(report)
 }
 
+/// Validate the linked body of one scalar function for every valid call.
+/// Its direct calls return abstract scalars after meeting their requirements.
+pub(crate) fn verify_function_bytes(
+    bytes: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+    function_name: &str,
+) -> Result<String, String> {
+    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let mut matches = program
+        .functions
+        .iter()
+        .enumerate()
+        .filter(|(_, function)| function.name == function_name);
+    let (id, function) = matches
+        .next()
+        .ok_or_else(|| format!("unknown approved function {function_name}"))?;
+    if matches.next().is_some() {
+        return Err(format!(
+            "approved function name {function_name} is ambiguous"
+        ));
+    }
+    let linked = bind_scoped(&image, program)?.linked;
+    let range = linked.ranges.get(&id).ok_or_else(|| {
+        format!("approved function {function_name} is outside the linked call graph")
+    })?;
+    native_validate::validate_composed_amd64(
+        function,
+        image.text,
+        range.clone(),
+        &linked.calls[&id],
+        &program.functions,
+    )
+    .map_err(|error| format!("linked scalar body differs from {function_name}: {error}"))?;
+    Ok(format!(
+        "verified linked x86-64 body of {function_name} at __text+{:#x}..{:#x}\n\
+         target {}\n\
+         scope selected scalar function's return, traps, direct call arguments, local stack accesses, and frame restoration\n\
+         premises valid call with zero-extended scalar arguments in operand slots and enough aligned writable stack\n\
+         establishing these premises is the caller's responsibility\n\
+         image-sha256 {}\n\
+         source-sha256 {source}\n\
+         lock-sha256 {lock}",
+        range.start,
+        range.end,
+        Target::DarwinAmd64.name(),
+        sha256(bytes),
+    ))
+}
+
 /// The part of a self-hosted image that a verification covers.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Scope {
+pub(crate) enum Scope<'a> {
+    /// The linked body of one scalar function.
+    Function(&'a str),
     /// The closed, import-free execution of `main`.
     Closed,
     /// Each mapping scenario of `main`.
@@ -363,9 +470,10 @@ pub(crate) fn verify(
     program: &Program,
     lock: Digest,
     source: Digest,
-    scope: Scope,
+    scope: Scope<'_>,
 ) -> Result<String, String> {
     match scope {
+        Scope::Function(name) => verify_function_bytes(bytes, program, lock, source, name),
         Scope::Closed => verify_program_bytes(bytes, program, lock, source),
         Scope::Heap => verify_heap_bytes(bytes, program, lock, source),
         Scope::Host => host::verify_bytes(bytes, program, lock, source),

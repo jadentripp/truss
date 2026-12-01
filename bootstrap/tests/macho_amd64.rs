@@ -46,7 +46,7 @@ impl Fixture {
         let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
-            "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" => {
+            "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" | "scalar-calls" => {
                 fixtures.join("darwin-amd64").join(name)
             }
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
@@ -708,7 +708,7 @@ fn amd64_macos_self_hosted_closed_execution_binds_calls_and_rejects_changed_inst
         &package,
         &image,
         &["--function", "swap"],
-        "x86_64-apple-darwin verification admits the default, --heap, and --host scopes",
+        "linked scalar body differs from swap: typed function is outside the admitted native-validation subset",
     );
 }
 
@@ -871,7 +871,7 @@ fn amd64_macos_self_hosted_host_sites_match_their_operations_and_adapters() {
         &package,
         &image,
         &["--mutex"],
-        "x86_64-apple-darwin verification admits the default, --heap, and --host scopes",
+        "x86_64-apple-darwin verification admits the default, --function, --heap, and --host scopes",
     );
 }
 
@@ -905,4 +905,77 @@ fn amd64_macos_self_hosted_mutex_sites_bind_their_callbacks() {
     let mut unlocked = image.clone();
     unlocked[TEXT + lock..TEXT + lock + 5].copy_from_slice(&[0x0f, 0x1f, 0x44, 0x00, 0x00]);
     reject_scope(&package, &unlocked, &["--host"], "site differs from approved function");
+}
+
+#[test]
+fn amd64_macos_self_hosted_scalar_bodies_validate_for_every_input() {
+    let fixture = Fixture::new();
+    let (package, image) = self_hosted_image(&fixture, "scalar-calls");
+    let result = verify_scope(&package, &image, &[]);
+    let report = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(report.starts_with("verified main and its scalar call graph\n"), "{report}");
+    assert!(report.contains(
+        "scope import-free entry call graph with scalar inputs satisfying declared preconditions\n"
+    ));
+    let plus = reported_function(&report, "plus");
+    let selected = verify_scope(&package, &image, &["--function", "plus"]);
+    let selected = String::from_utf8_lossy(&selected.stdout).into_owned();
+    assert!(
+        selected.starts_with(&format!(
+            "verified linked x86-64 body of plus at __text+{:#x}..{:#x}\n",
+            plus.start - TEXT,
+            plus.end - TEXT
+        )),
+        "{selected}"
+    );
+    assert!(selected.contains("premises valid call with zero-extended scalar arguments in operand slots"));
+
+    // The closed execution never overflows, so only validation over every
+    // input rejects a missing overflow trap or a different operation.
+    let unguarded = replace_in(&image, plus.clone(), &[0x48, 0x01, 0xc8, 0x71], &[0x48, 0x01, 0xc8, 0xeb]);
+    assert_eq!(Command::new(self_hosted_file(&fixture, &unguarded)).status().unwrap().code(), Some(0));
+    for scope in [&[][..], &["--function", "plus"]] {
+        reject_scope(
+            &package,
+            &unguarded,
+            scope,
+            "plus: native return or trap behavior differs from the typed core",
+        );
+    }
+    let difference = replace_in(&image, plus, &[0x48, 0x01, 0xc8], &[0x48, 0x29, 0xc8]);
+    reject_scope(&package, &difference, &[], "linked body differs from plus: native return");
+    // A call that passes its arguments in the other order.
+    let compose = reported_function(&report, "compose");
+    let loads: Vec<_> = compose
+        .clone()
+        .filter(|&at| image[at..at + 3] == [0x48, 0x8b, 0x85]) // mov rax, [rbp + disp32]
+        .collect();
+    let mut swapped = image.clone();
+    let (first, second) = (loads[0] + 3, loads[1] + 3);
+    let (left, right) = (image[first..first + 4].to_vec(), image[second..second + 4].to_vec());
+    assert_ne!(left, right);
+    swapped[first..first + 4].copy_from_slice(&right);
+    swapped[second..second + 4].copy_from_slice(&left);
+    reject_scope(
+        &package,
+        &swapped,
+        &["--function", "compose"],
+        "linked scalar body differs from compose: native call passes a different scalar argument",
+    );
+    reject_scope(
+        &package,
+        &image,
+        &["--function", "absent"],
+        "unknown approved function absent",
+    );
+}
+
+fn self_hosted_file(fixture: &Fixture, image: &[u8]) -> PathBuf {
+    let path = fixture.0.join("changed-native");
+    fs::write(&path, image).unwrap();
+    success(Command::new("chmod").arg("755").arg(&path));
+    // A changed image needs a fresh ad hoc signature to run.
+    success(Command::new("codesign").args(["-f", "-s", "-"]).arg(&path));
+    path
 }

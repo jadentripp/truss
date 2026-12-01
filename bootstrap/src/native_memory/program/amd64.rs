@@ -37,6 +37,7 @@ use super::{
 // The stack lowering spends several instructions on each checked operation.
 const STEPS: usize = 64 * MAX_STEPS;
 const SLOT: i64 = 16;
+const STACK_PAGE: i64 = 4096;
 const RESULT_REGISTERS: [u8; 8] = [RAX, RDX, RCX, RSI, RDI, 8, 9, 10];
 const INDIRECT_DESTINATION: u8 = 11;
 const INDIRECT_EXTENT: u8 = 10;
@@ -1031,6 +1032,10 @@ impl Interpreter<'_> {
         let old = frame.sp()?;
         if new > 0 {
             return Err("native stack pointer leaves its frame".into());
+        }
+        // The lowering probes each page of a large frame as it reserves it.
+        if old - new > STACK_PAGE {
+            return Err("native stack growth skips a guard page".into());
         }
         if old != new {
             self.stack

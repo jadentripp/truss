@@ -1,0 +1,11 @@
+function difference(left: Int64, right: Int64) -> Int64 { left - right }
+function plus(left: Int64, right: Int64) -> Int64 { left + right }
+function compose(left: Int64, right: Int64) -> Int64 {
+    let first = difference(left, right)
+    let second = plus(first, 5)
+    difference(second, right)
+}
+function guarded(left: Int64, right: Int64) -> Int64 { difference(left + 1, right) }
+function main() -> UInt8 {
+    if compose(-8, 3) == -9 and guarded(8, 3) == 6 { 0 } else { 1 }
+}
