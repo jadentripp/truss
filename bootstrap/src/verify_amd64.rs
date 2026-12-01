@@ -422,7 +422,7 @@ pub(crate) fn verify_scalar_scope(
     Ok(())
 }
 
-/// Validate `main` in a self-hosted image: a scalar call graph for every
+/// Validate `main` in a sealed image: a scalar call graph for every
 /// admitted input, and any other closed call graph by its one execution.
 pub(crate) fn verify_program_bytes(
     bytes: &[u8],
@@ -528,7 +528,7 @@ pub(crate) fn check_program_bytes<'a>(
     })
 }
 
-/// Validate each mapping scenario of `main` in a self-hosted image.
+/// Validate each mapping scenario of `main` in a sealed image.
 pub(crate) fn verify_heap_bytes(
     bytes: &[u8],
     program: &Program,
@@ -780,7 +780,7 @@ fn memory_claim(
     ))
 }
 
-/// The part of a self-hosted image that a verification covers.
+/// The part of a sealed image that a verification covers.
 #[derive(Clone, Copy)]
 pub(crate) enum Scope<'a> {
     /// The linked body of one function.

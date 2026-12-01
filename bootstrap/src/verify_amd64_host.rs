@@ -1065,7 +1065,7 @@ fn verify_mutex_transactions(
     Ok(report)
 }
 
-/// Verify the host sites of a self-hosted image and report each one. A
+/// Verify the host sites of a sealed image and report each one. A
 /// mutex verification also checks each predicate and update callback.
 pub(crate) fn verify_bytes(
     bytes: &[u8],
