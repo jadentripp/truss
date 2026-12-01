@@ -19,6 +19,16 @@ if ! "$python" -B -c 'import ssl; raise SystemExit(0 if ssl.HAS_TLSv1_3 else 1)'
 fi
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 checkout=$(CDPATH= cd -- "$here/../../.." && pwd -P)
+case "$(uname -m)" in
+    arm64) target=aarch64-apple-darwin; lock=package.lock; native_lock=package.native.lock; platform=linux/arm64 ;;
+    x86_64)
+        target=x86_64-apple-darwin
+        lock=package.$target.lock
+        native_lock=package.$target.native.lock
+        platform=linux/amd64
+        ;;
+    *) printf 'unsupported macOS architecture\n' >&2; exit 2 ;;
+esac
 fixture="$checkout/library/network/tls-stream/tests/openssl"
 tls_fixture="$checkout/library/network/tls-stream/engine/backend/tests/stage-native-fixture.sh"
 work=$(mktemp -d "${TMPDIR:-/tmp}/truss-web-database-live.XXXXXX")
@@ -52,19 +62,19 @@ bundle="$work/bin"
 certificates="$work/certificates"
 database_certs="$work/database-certs"
 mkdir "$app" "$certificates" "$database_certs"
-cp "$here/"*.truss "$here/package.lock" "$app/"
+cp "$here/"*.truss "$here/$lock" "$app/"
 cp "$here/scheduling/counter_admission.truss" "$app/"
 cp "$here/../counter.truss" "$here/../form.truss" "$here/../json.truss" "$here/../request.truss" "$here/../routes.truss" "$app/"
-TRUSS_LIBRARY_ROOT="$checkout" "$bootstrap" fetch --offline --locked --target aarch64-apple-darwin "$app"
-sh "$tls_fixture" "$bootstrap" aarch64-apple-darwin "$app" "$bundle"
-cmp "$here/package.native.lock" "$bundle/package.native.lock"
+TRUSS_LIBRARY_ROOT="$checkout" "$bootstrap" fetch --offline --locked --target "$target" "$app"
+sh "$tls_fixture" "$bootstrap" "$target" "$app" "$bundle"
+cmp "$here/$native_lock" "$bundle/$native_lock"
 
-env PATH=/nonexistent "$bootstrap" build-native "$app" "$bundle" web-database-c0
-env PATH=/nonexistent "$bootstrap" build-native --compiler "$self_hosted" "$app" "$bundle" web-database-c2
+env PATH=/nonexistent "$bootstrap" build-native --target "$target" "$app" "$bundle" web-database-c0
+env PATH=/nonexistent "$bootstrap" build-native --compiler "$self_hosted" --target "$target" "$app" "$bundle" web-database-c2
 for stage in c0 c2; do
-    env PATH=/nonexistent "$bootstrap" verify-native --bound --package "$app" "$bundle" "web-database-$stage"
+    env PATH=/nonexistent "$bootstrap" verify-native --target "$target" --bound --package "$app" "$bundle" "web-database-$stage"
 done
-"$bootstrap" verify "$app" --host --image "$bundle/web-database-c2" > "$work/linked.txt"
+"$bootstrap" verify "$app" --target "$target" --host --image "$bundle/web-database-c2" > "$work/linked.txt"
 for symbol in open call close; do
     grep -F "assumption darwin.libtruss-tls-engine.truss_tls_engine_$symbol.v1" "$work/linked.txt" >/dev/null
 done
@@ -78,7 +88,7 @@ create_fixture_certificates "$prefix/bin/openssl" "$database_certs"
 password="$work/password"
 fixture_password=$(printf '%0256d' 0)
 printf '%s' "$fixture_password" > "$password"
-container=$(docker --context "$context" run --detach --rm --pull never --platform linux/arm64 \
+container=$(docker --context "$context" run --detach --rm --pull never --platform "$platform" \
     --publish 127.0.0.1::5432/tcp --tmpfs /var/lib/postgresql:rw,size=134217728 \
     --mount "type=bind,source=$database_certs,target=/source,readonly" \
     --env POSTGRES_DB=truss_provider --env POSTGRES_PASSWORD=truss-disposable-admin \
