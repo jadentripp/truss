@@ -249,11 +249,25 @@ For a host call, the verifier follows the Mach-O stub to the GOT and requires it
 
 ### x86-64 macOS
 
-Pass the target and an image produced by `truss-bootstrap build`. The verifier regenerates the bootstrap's code from the pinned sources and checks the complete Mach-O image: the entry adapter, the program text, each call destination, each reached host adapter against its audited digest, the import stubs, and the evidence. The loaded libraries supply the host operations under the reported premise. [Mach-O scope](../compiler/native-verification.md#x86-64-macos-mach-o-verification)
+Pass the target with the image. For an image produced by `truss-bootstrap build`, the verifier regenerates the bootstrap's code from the pinned sources and checks the complete Mach-O image: the entry adapter, the program text, each call destination, each reached host adapter against its audited digest, the import stubs, and the evidence. The loaded libraries supply the host operations under the reported premise. [Mach-O scope](../compiler/native-verification.md#x86-64-macos-mach-o-verification)
 
 ```sh
 truss-bootstrap build --target x86_64-apple-darwin --offline --locked "$package" -o "$image"
 truss-bootstrap verify --target x86_64-apple-darwin "$package" --image "$image"
+```
+
+For an image from the self-hosted compiler, the verifier binds the image's function ranges to the approved sources and checks one scope per command.
+
+| Scope | What to inspect |
+| --- | --- |
+| Default | A supported import-free entry point and its linked calls. |
+| `--function <name>` | A scalar function over its admitted input domain, including its return or trap. |
+| `--host` | The host, task, channel, and mutex sites in the source-bound call graph, and the audited adapters they reach. |
+| `--heap` | A supported closed allocation and storage computation under modeled mapping outcomes. |
+
+```sh
+truss build --offline --locked "$package" -o "$image"
+truss-bootstrap verify --target x86_64-apple-darwin "$package" --host --image "$image"
 ```
 
 ### GNU/Linux
