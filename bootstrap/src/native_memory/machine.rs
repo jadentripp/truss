@@ -124,16 +124,16 @@ fn decode_body(
 }
 
 #[derive(Clone)]
-struct View {
-    offset: Linear,
-    length: Linear,
-    mutable: bool,
-    read: bool,
-    write: bool,
+pub(super) struct View {
+    pub(super) offset: Linear,
+    pub(super) length: Linear,
+    pub(super) mutable: bool,
+    pub(super) read: bool,
+    pub(super) write: bool,
 }
 
 impl View {
-    fn parameter(
+    pub(super) fn parameter(
         function: &Function,
         id: usize,
         offset: Linear,
@@ -149,7 +149,7 @@ impl View {
         }
     }
 
-    fn permits(&self, path: &Path, offset: &Linear, length: &Linear) -> Check<bool> {
+    pub(super) fn permits(&self, path: &Path, offset: &Linear, length: &Linear) -> Check<bool> {
         let relative = offset.clone().sub(self.offset.clone())?;
         let end = relative.clone().add(length.clone())?;
         Ok(implies(path, &relative)?

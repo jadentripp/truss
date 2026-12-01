@@ -194,9 +194,17 @@ if [ "$target" = aarch64-apple-darwin ]; then
         --suite branch-displacement env PATH=/nonexistent "$c0" verify "$payload/compiler" \
             --function a64_branch_delta --image "$payload/truss-compiler"
 elif [ "$target" = x86_64-apple-darwin ]; then
-    # These tests link, verify, and run x86-64 Mach-O images.
-    set -- "$@" --suite compiler-conformance cargo test --release --locked --offline \
-        --manifest-path bootstrap/Cargo.toml --bin truss --test macho_amd64
+    # These tests inspect Darwin x86-64 images and adapters.
+    set -- "$@" \
+        --suite compiler-conformance cargo test --release --locked --offline \
+            --manifest-path bootstrap/Cargo.toml --bin truss --test macho_amd64 -- \
+            amd64_macos_ amd64_decode:: darwin_amd64:: \
+        --suite proof-cache-decoder env PATH=/nonexistent "$c0" verify "$payload/compiler" \
+            --target "$target" --function proof_cache_decode_step --image "$payload/truss-compiler" \
+        --suite branch-displacement env PATH=/nonexistent "$c0" verify "$payload/compiler" \
+            --target "$target" --function a64_branch_delta --image "$payload/truss-compiler" \
+        --suite host-sites env PATH=/nonexistent "$c0" verify "$payload/compiler" \
+            --target "$target" --host --image "$payload/truss-compiler"
 else
     case "$target" in
         aarch64-unknown-linux-gnu) elf_test=elf_exec ;;

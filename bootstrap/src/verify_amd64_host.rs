@@ -945,12 +945,63 @@ pub(crate) fn verify_sites(
     Ok(verified)
 }
 
-/// Verify the host sites of a self-hosted image and report each one.
+// Check each mutex predicate and update against its approved candidate
+// behavior, as the ARM64 transaction check does.
+fn verify_mutex_transactions(
+    image: &SelfHosted<'_>,
+    program: &Program,
+    bound: &Bound,
+    sites: &[VerifiedSite],
+) -> Result<String, String> {
+    let callbacks: BTreeSet<_> = sites
+        .iter()
+        .filter_map(|site| Some((!site.mutex_predicate()?, site.callback?)))
+        .collect();
+    if !callbacks.iter().any(|&(update, _)| !update) || !callbacks.iter().any(|&(update, _)| update)
+    {
+        return Err("mutex verification requires linked construction and update sites".into());
+    }
+    let mut report = format!(
+        "verified {} linked mutex callbacks\n\
+         scope exact read-only predicate results and candidate updates, trap freedom, and memory effects confined to the borrow and private stack\n\
+         scope Busy and Rejected make no protected-state writes, and Updated copies the accepted candidate before unlock\n\
+         premise each operation receives a live initialized mutex context at a stable address with the approved layout and its constructor's immutable predicate\n\
+         premise only the checked mutex operations access its protected state, with distinct candidate and caller stack storage\n\
+         premise Darwin unfair locks give mutual exclusion and acquire and release visibility, and scheduling determines when an update can acquire the lock\n",
+        callbacks.len()
+    );
+    for (update, id) in callbacks {
+        let name = &program.functions[id].name;
+        let role = if update { "update" } else { "predicate" };
+        crate::native_validate::memory::verify_mutex_callback_amd64(
+            image.text,
+            program,
+            id,
+            &bound.linked,
+            update,
+        )
+        .map_err(|error| {
+            format!("linked mutex {role} {name} differs from the approved candidate behavior: {error}")
+        })?;
+        let range = &bound.linked.ranges[&id];
+        writeln!(
+            report,
+            "mutex {role} {name} __text+{:#x}..{:#x}",
+            range.start, range.end
+        )
+        .unwrap();
+    }
+    Ok(report)
+}
+
+/// Verify the host sites of a self-hosted image and report each one. A
+/// mutex verification also checks each predicate and update callback.
 pub(crate) fn verify_bytes(
     bytes: &[u8],
     program: &Program,
     lock: Digest,
     source: Digest,
+    mutex_transactions: bool,
 ) -> Result<String, String> {
     let image = macho_amd64::self_hosted(bytes, lock, source)?;
     let bound = bind_scoped(&image, program)?;
@@ -998,6 +1049,9 @@ pub(crate) fn verify_bytes(
     }
     if sites.iter().any(|site| site.callback.is_some() && site.mutex_predicate().is_some()) {
         report.push_str("premise a live mutex's private predicate pointer is the immutable thunk installed by its constructor\n");
+    }
+    if mutex_transactions {
+        report.push_str(&verify_mutex_transactions(&image, program, &bound, &sites)?);
     }
     let reaches = |adapter: &str| {
         sites

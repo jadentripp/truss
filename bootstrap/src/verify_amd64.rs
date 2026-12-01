@@ -401,8 +401,10 @@ pub(crate) fn verify_heap_bytes(
     Ok(report)
 }
 
-/// Validate the linked body of one scalar function for every valid call.
-/// Its direct calls return abstract scalars after meeting their requirements.
+/// Validate the linked body of one function for every valid call. A scalar
+/// function's direct calls return abstract scalars after meeting their
+/// requirements. A function that borrows a byte slice or a record is checked
+/// with its admitted callees against the borrowed region.
 pub(crate) fn verify_function_bytes(
     bytes: &[u8],
     program: &Program,
@@ -428,19 +430,28 @@ pub(crate) fn verify_function_bytes(
     let range = linked.ranges.get(&id).ok_or_else(|| {
         format!("approved function {function_name} is outside the linked call graph")
     })?;
-    native_validate::validate_composed_amd64(
-        function,
-        image.text,
-        range.clone(),
-        &linked.calls[&id],
-        &program.functions,
-    )
-    .map_err(|error| format!("linked scalar body differs from {function_name}: {error}"))?;
+    let scalar = function.locals[..function.parameters]
+        .iter()
+        .all(|ty| ty.borrow_mutability().is_none());
+    let claim = if scalar {
+        native_validate::validate_composed_amd64(
+            function,
+            image.text,
+            range.clone(),
+            &linked.calls[&id],
+            &program.functions,
+        )
+        .map_err(|error| format!("linked scalar body differs from {function_name}: {error}"))?;
+        "scope selected scalar function's return, traps, direct call arguments, local stack accesses, and frame restoration\n\
+         premises valid call with zero-extended scalar arguments in operand slots and enough aligned writable stack\n"
+            .to_owned()
+    } else {
+        memory_claim(image.text, program, id, range.clone(), &linked)?
+    };
     Ok(format!(
         "verified linked x86-64 body of {function_name} at __text+{:#x}..{:#x}\n\
          target {}\n\
-         scope selected scalar function's return, traps, direct call arguments, local stack accesses, and frame restoration\n\
-         premises valid call with zero-extended scalar arguments in operand slots and enough aligned writable stack\n\
+         {claim}\
          establishing these premises is the caller's responsibility\n\
          image-sha256 {}\n\
          source-sha256 {source}\n\
@@ -449,6 +460,68 @@ pub(crate) fn verify_function_bytes(
         range.end,
         Target::DarwinAmd64.name(),
         sha256(bytes),
+    ))
+}
+
+// The claim of a function that borrows a byte slice or a record.
+fn memory_claim(
+    text: &[u8],
+    program: &Program,
+    id: usize,
+    range: Range<usize>,
+    linked: &LinkedFunctions,
+) -> Result<String, String> {
+    use memory::Premise;
+    let function = &program.functions[id];
+    let function_name = &function.name;
+    let cache_step = function_name == "proof_cache_decode_step";
+    let premise = if cache_step || memory::is_byte_slice(function) {
+        memory::verify_linked_slice_amd64(
+            text,
+            program,
+            id,
+            linked,
+            cache_step.then_some(memory::SliceSpec::CacheStep),
+        )
+    } else {
+        memory::verify_record_amd64(text, program, id, range, linked)
+    }
+    .map_err(|error| format!("linked memory body differs from {function_name}: {error}"))?;
+    let storage = match premise {
+        Premise::ByteSlice => {
+            "a readable initialized byte slice with a nonwrapping extent of the supplied length"
+        }
+        Premise::MutableByteSlice => {
+            "an exclusive mutable borrow of a live initialized byte slice with a nonwrapping extent of the supplied length"
+        }
+        Premise::MutableRecord => {
+            "a live initialized aligned record in its approved C1 layout and an exclusive mutable borrow"
+        }
+        Premise::ReadOnlyRecord => {
+            "a live initialized aligned record in its approved C1 layout and a read-only borrow"
+        }
+    };
+    let model = if cache_step {
+        "model Lean CacheStep decoder, all four return fields\n"
+    } else {
+        ""
+    };
+    let requires = if function.proof.requires.is_empty() {
+        ""
+    } else {
+        "premise selected function's declared requires clauses hold\n"
+    };
+    let frame = if memory::has_frame_guarantee(function) {
+        "frame write occurrence matches the typed execution\n"
+    } else {
+        ""
+    };
+    Ok(format!(
+        "scope selected function's returns, traps, memory bounds, effects, and final borrowed memory\n\
+         {frame}\
+         {model}\
+         premises valid call with zero-extended scalar arguments in operand slots, enough aligned writable stack for this function and its nested calls, and {storage}. Borrowed storage has representable addresses and is disjoint from those stack frames.\n\
+         {requires}",
     ))
 }
 
@@ -463,6 +536,8 @@ pub(crate) enum Scope<'a> {
     Heap,
     /// The host call sites of the bound functions.
     Host,
+    /// The host call sites, and each mutex predicate and update.
+    Mutex,
 }
 
 pub(crate) fn verify(
@@ -476,6 +551,7 @@ pub(crate) fn verify(
         Scope::Function(name) => verify_function_bytes(bytes, program, lock, source, name),
         Scope::Closed => verify_program_bytes(bytes, program, lock, source),
         Scope::Heap => verify_heap_bytes(bytes, program, lock, source),
-        Scope::Host => host::verify_bytes(bytes, program, lock, source),
+        Scope::Host => host::verify_bytes(bytes, program, lock, source, false),
+        Scope::Mutex => host::verify_bytes(bytes, program, lock, source, true),
     }
 }

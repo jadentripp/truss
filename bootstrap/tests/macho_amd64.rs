@@ -704,11 +704,18 @@ fn amd64_macos_self_hosted_closed_execution_binds_calls_and_rejects_changed_inst
         &[],
         "native call does not reach a declared function entry",
     );
+    // The record borrow of one function is also checked for every input.
+    let selected = verify_scope(&package, &image, &["--function", "swap"]);
+    let selected = String::from_utf8_lossy(&selected.stdout).into_owned();
+    assert!(selected.starts_with("verified linked x86-64 body of swap at __text+0xe.."), "{selected}");
+    assert!(selected.contains(
+        "a live initialized aligned record in its approved C1 layout and an exclusive mutable borrow"
+    ));
     reject_scope(
         &package,
-        &image,
+        &skipped,
         &["--function", "swap"],
-        "linked scalar body differs from swap: typed function is outside the admitted native-validation subset",
+        "linked memory body differs from swap: ",
     );
 }
 
@@ -871,7 +878,13 @@ fn amd64_macos_self_hosted_host_sites_match_their_operations_and_adapters() {
         &package,
         &image,
         &["--mutex"],
-        "x86_64-apple-darwin verification admits the default, --function, --heap, and --host scopes",
+        "mutex verification requires linked construction and update sites",
+    );
+    reject_scope(
+        &package,
+        &image,
+        &["--function", "pipeline", "--probe-package", "."],
+        "x86_64-apple-darwin verification admits the default, --function, --heap, --host, and --mutex scopes",
     );
 }
 
@@ -905,6 +918,41 @@ fn amd64_macos_self_hosted_mutex_sites_bind_their_callbacks() {
     let mut unlocked = image.clone();
     unlocked[TEXT + lock..TEXT + lock + 5].copy_from_slice(&[0x0f, 0x1f, 0x44, 0x00, 0x00]);
     reject_scope(&package, &unlocked, &["--host"], "site differs from approved function");
+
+    let result = verify_scope(&package, &image, &["--mutex"]);
+    let transaction = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    for claim in [
+        "verified 4 linked mutex callbacks",
+        "mutex predicate ordered",
+        "mutex update increment",
+        "mutex update invalid",
+        "mutex update valid",
+        "Busy and Rejected make no protected-state writes",
+    ] {
+        assert!(transaction.contains(claim), "{transaction}");
+    }
+    // A predicate that compares in the other direction accepts other states.
+    let line = transaction
+        .lines()
+        .find_map(|line| line.strip_prefix("mutex predicate ordered __text+"))
+        .unwrap();
+    let (start, end) = line.split_once("..").unwrap();
+    let offset = |text: &str| usize::from_str_radix(text.trim_start_matches("0x"), 16).unwrap();
+    let predicate = TEXT + offset(start)..TEXT + offset(end);
+    let compare = predicate
+        .clone()
+        .find(|&at| image[at..at + 3] == [0x48, 0x39, 0xc8] && image[at + 3] == 0x0f)
+        .expect("the predicate compares two fields");
+    let mut reversed = image.clone();
+    // The condition of the setcc after cmp rax, rcx.
+    reversed[compare + 4] ^= 1;
+    reject_scope(
+        &package,
+        &reversed,
+        &["--mutex"],
+        "linked mutex predicate ordered differs from the approved candidate behavior",
+    );
 }
 
 #[test]

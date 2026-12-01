@@ -261,9 +261,10 @@ For an image from the self-hosted compiler, the verifier binds the image's funct
 | Scope | What to inspect |
 | --- | --- |
 | Default | A supported import-free entry point and its linked calls. |
-| `--function <name>` | A scalar function over its admitted input domain, including its return or trap. |
+| `--function <name>` | A supported function, including its admitted input domain, return or trap, and memory and effect claims. |
 | `--host` | The host, task, channel, and mutex sites in the source-bound call graph, and the audited adapters they reach. |
 | `--heap` | A supported closed allocation and storage computation under modeled mapping outcomes. |
+| `--mutex` | The host sites and all constructor predicates and updaters in the admitted record fragment. |
 
 ```sh
 truss build --offline --locked "$package" -o "$image"

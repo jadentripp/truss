@@ -31,6 +31,8 @@ pub(crate) mod byte_fingerprint;
 mod cache_step;
 #[path = "native_memory/machine.rs"]
 mod machine;
+#[path = "native_memory/machine_amd64.rs"]
+mod machine_amd64;
 #[path = "native_memory/program.rs"]
 mod program;
 #[path = "native_memory/record_probe.rs"]
@@ -664,8 +666,57 @@ pub(crate) enum SliceSpec {
     CacheStep,
 }
 
+/// The linked instructions that a symbolic execution interprets.
+#[derive(Clone, Copy)]
+enum Linked<'a> {
+    Arm64(&'a [u8]),
+    Amd64(&'a [u8]),
+}
+
+impl Linked<'_> {
+    fn execute(
+        self,
+        range: Range<usize>,
+        parameters: Vec<Register>,
+        path: Path,
+        result: Ty,
+        boundary: &mut Boundary,
+        entry: Option<(&Program, &LinkedFunctions, usize)>,
+    ) -> Check<Vec<Execution>> {
+        match self {
+            Self::Arm64(text) => {
+                machine::execute(text, range, parameters, path, result, boundary, entry)
+            }
+            Self::Amd64(text) => {
+                machine_amd64::execute(text, range, parameters, path, result, boundary, entry)
+            }
+        }
+    }
+}
+
 pub(crate) fn verify_linked_slice(
     image: &PureImage<'_>,
+    program: &Program,
+    id: usize,
+    linked: &LinkedFunctions,
+    spec: Option<SliceSpec>,
+) -> Check<Premise> {
+    verify_slice_body(Linked::Arm64(image.text), program, id, linked, spec)
+}
+
+/// Check a byte-slice function of a self-hosted x86-64 macOS image.
+pub(crate) fn verify_linked_slice_amd64(
+    text: &[u8],
+    program: &Program,
+    id: usize,
+    linked: &LinkedFunctions,
+    spec: Option<SliceSpec>,
+) -> Check<Premise> {
+    verify_slice_body(Linked::Amd64(text), program, id, linked, spec)
+}
+
+fn verify_slice_body(
+    image: Linked<'_>,
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
@@ -751,8 +802,7 @@ pub(crate) fn verify_linked_slice(
             &mut boundary,
             &program.functions,
         )?;
-        let native = machine::execute(
-            image.text,
+        let native = image.execute(
             range.clone(),
             registers.clone(),
             path.clone(),
@@ -792,11 +842,43 @@ pub fn verify_record(
     range: Range<usize>,
     linked: &LinkedFunctions,
 ) -> Check<Premise> {
-    verify_record_body(image, program, id, range, linked, false)
+    verify_record_body(Linked::Arm64(image.text), program, id, range, linked, false)
+}
+
+/// Check a record function of a self-hosted x86-64 macOS image.
+pub(crate) fn verify_record_amd64(
+    text: &[u8],
+    program: &Program,
+    id: usize,
+    range: Range<usize>,
+    linked: &LinkedFunctions,
+) -> Check<Premise> {
+    verify_record_body(Linked::Amd64(text), program, id, range, linked, false)
 }
 
 pub(crate) fn verify_mutex_callback(
     image: &PureImage<'_>,
+    program: &Program,
+    id: usize,
+    linked: &LinkedFunctions,
+    update: bool,
+) -> Check<()> {
+    verify_callback_body(Linked::Arm64(image.text), program, id, linked, update)
+}
+
+/// Check a mutex callback of a self-hosted x86-64 macOS image.
+pub(crate) fn verify_mutex_callback_amd64(
+    text: &[u8],
+    program: &Program,
+    id: usize,
+    linked: &LinkedFunctions,
+    update: bool,
+) -> Check<()> {
+    verify_callback_body(Linked::Amd64(text), program, id, linked, update)
+}
+
+fn verify_callback_body(
+    image: Linked<'_>,
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
@@ -821,7 +903,7 @@ pub(crate) fn verify_mutex_callback(
 }
 
 fn verify_record_body(
-    image: &PureImage<'_>,
+    image: Linked<'_>,
     program: &Program,
     id: usize,
     range: Range<usize>,
@@ -890,8 +972,7 @@ fn verify_record_body(
         &mut boundary,
         &program.functions,
     )?;
-    let native = machine::execute(
-        image.text,
+    let native = image.execute(
         range,
         parameters,
         path,

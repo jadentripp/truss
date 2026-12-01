@@ -29,7 +29,7 @@ use crate::{
 const WORD: u8 = 64;
 
 #[derive(Clone)]
-enum Value {
+pub(super) enum Value {
     Undefined,
     // A canonical unsigned 64-bit word.
     Word(Linear),
@@ -41,10 +41,15 @@ enum Value {
     ReturnAddress,
     // The frame pointer, as an offset from the stack pointer at entry.
     Frame(i64),
+    // An address at a constant offset from a borrowed record.
+    Borrowed(i64),
+    // An address at an affine offset in the root byte region, with the
+    // view of the frame that grants access to it.
+    Slice { view: usize, offset: Linear },
 }
 
 #[derive(Clone)]
-enum Flags {
+pub(super) enum Flags {
     // ADD, SUB, CMP, NEG, INC, and DEC of 64-bit words. `borrow` is CF.
     Arithmetic {
         left: Linear,
@@ -60,28 +65,28 @@ enum Flags {
 }
 
 #[derive(Clone)]
-struct Machine {
-    registers: [Value; 16],
-    sp: i64,
-    stack: BTreeMap<i64, Value>,
-    flags: Option<Flags>,
-    path: Path,
-    calls: Vec<CallEvent>,
+pub(super) struct Machine {
+    pub(super) registers: [Value; 16],
+    pub(super) sp: i64,
+    pub(super) stack: BTreeMap<i64, Value>,
+    pub(super) flags: Option<Flags>,
+    pub(super) path: Path,
+    pub(super) calls: Vec<CallEvent>,
 }
 
-fn word(value: i128) -> Value {
+pub(super) fn word(value: i128) -> Value {
     Value::Word(Linear::constant(value))
 }
 
 impl Machine {
-    fn read(&self, register: u8) -> Check<Linear> {
+    pub(super) fn read(&self, register: u8) -> Check<Linear> {
         match &self.registers[usize::from(register)] {
             Value::Word(value) => Ok(value.clone()),
             _ => Err(format!("native register {register} does not hold a scalar word")),
         }
     }
 
-    fn write(&mut self, register: u8, value: Value) -> Check<()> {
+    pub(super) fn write(&mut self, register: u8, value: Value) -> Check<()> {
         if register == RSP {
             return Err("native stack pointer receives a computed value".into());
         }
@@ -125,7 +130,7 @@ impl Machine {
         Ok(())
     }
 
-    fn set_sp(&mut self, sp: i64) -> Check<()> {
+    pub(super) fn set_sp(&mut self, sp: i64) -> Check<()> {
         if sp > 0 || sp % 8 != 0 {
             return Err("native stack pointer leaves its frame".into());
         }
@@ -139,13 +144,13 @@ impl Machine {
         Ok(())
     }
 
-    fn push(&mut self, value: Value) -> Check<()> {
+    pub(super) fn push(&mut self, value: Value) -> Check<()> {
         self.set_sp(self.sp - 8)?;
         self.stack.insert(self.sp, value);
         Ok(())
     }
 
-    fn pop(&mut self) -> Check<Value> {
+    pub(super) fn pop(&mut self) -> Check<Value> {
         let value = self
             .stack
             .get(&self.sp)
@@ -184,7 +189,7 @@ impl Machine {
         }
     }
 
-    fn with_path(&self, path: Path) -> Self {
+    pub(super) fn with_path(&self, path: Path) -> Self {
         Self {
             path,
             ..self.clone()
@@ -193,7 +198,7 @@ impl Machine {
 }
 
 // The paths on which a condition code holds, or does not hold.
-fn condition(state: &Machine, code: u8, truth: bool) -> Check<Vec<Path>> {
+pub(super) fn condition(state: &Machine, code: u8, truth: bool) -> Check<Vec<Path>> {
     let flags = state
         .flags
         .as_ref()
@@ -310,11 +315,89 @@ fn arithmetic(
         .collect())
 }
 
+impl Machine {
+    /// The state at a function's entry, with its argument words above the
+    /// return address and the last word nearest it.
+    pub(super) fn entry(path: Path, arguments: Vec<Value>) -> Self {
+        let mut state = Self {
+            registers: [const { Value::Undefined }; 16],
+            sp: 0,
+            stack: BTreeMap::from([(0, Value::ReturnAddress)]),
+            flags: None,
+            path,
+            calls: Vec::new(),
+        };
+        state.registers[usize::from(RBP)] = Value::CallerFrame;
+        let words = arguments.len();
+        for (index, value) in arguments.into_iter().enumerate() {
+            state.stack.insert(8 + 16 * (words - 1 - index) as i64, value);
+        }
+        state
+    }
+
+    /// Whether a return restores the frame and reaches the return address.
+    pub(super) fn restores_entry(&self) -> bool {
+        self.sp == 0
+            && matches!(self.stack.get(&0), Some(Value::ReturnAddress))
+            && matches!(self.registers[usize::from(RBP)], Value::CallerFrame)
+    }
+
+    /// The argument word of a call that the frame is about to make.
+    pub(super) fn argument(&self, word: usize, words: usize) -> Check<Value> {
+        let slot = self.sp + 16 * (words - 1 - word) as i64;
+        match self.stack.get(&slot) {
+            Some(value) if slot < 0 => Ok(value.clone()),
+            _ => Err("native call lacks an argument word".into()),
+        }
+    }
+
+    /// Whether the stack is aligned for a call. The entry stack pointer is
+    /// eight bytes past an aligned address.
+    pub(super) fn aligned(&self) -> bool {
+        (self.sp + 8) % 16 == 0
+    }
+
+    /// Discard everything that the private convention does not preserve.
+    pub(super) fn finish_call(&mut self) {
+        for register in 0..16 {
+            if register != RSP && register != RBP {
+                self.registers[usize::from(register)] = Value::Undefined;
+            }
+        }
+        self.flags = None;
+    }
+}
+
+/// What one instruction leaves for the driver of an execution.
+pub(super) enum Next {
+    States(Vec<(usize, Machine)>),
+    Return(Machine),
+    Trap(Machine),
+    Call(Machine),
+}
+
 struct Body<'a> {
     instructions: Vec<(usize, Instruction)>,
     index: BTreeMap<usize, usize>,
     calls: BTreeMap<usize, usize>,
     functions: &'a [Function],
+}
+
+/// The instructions of a function with the index of each by its offset.
+pub(super) fn decode(
+    text: &[u8],
+    range: &Range<usize>,
+) -> Check<(Vec<(usize, Instruction)>, BTreeMap<usize, usize>)> {
+    let instructions = crate::verify_image::amd64::decode_function(text, range)?;
+    if instructions.len() > MAX_NATIVE_WORDS {
+        return Err("native function exceeds the validation capacity".into());
+    }
+    let index = instructions
+        .iter()
+        .enumerate()
+        .map(|(index, &(at, _))| (at, index))
+        .collect();
+    Ok((instructions, index))
 }
 
 /// Run the linked body of a scalar function on symbolic argument words.
@@ -327,16 +410,9 @@ pub(super) fn execute(
     result: Ty,
     functions: &[Function],
 ) -> Check<Vec<Execution>> {
-    let instructions = crate::verify_image::amd64::decode_function(text, range)?;
-    if instructions.len() > MAX_NATIVE_WORDS {
-        return Err("native function exceeds the validation capacity".into());
-    }
+    let (instructions, index) = decode(text, range)?;
     let body = Body {
-        index: instructions
-            .iter()
-            .enumerate()
-            .map(|(index, &(at, _))| (at, index))
-            .collect(),
+        index,
         calls: calls
             .iter()
             .map(|call| (range.start + call.offset, call.function))
@@ -345,20 +421,7 @@ pub(super) fn execute(
         functions,
     };
     let input_words = parameters.len();
-    let mut initial = Machine {
-        registers: [const { Value::Undefined }; 16],
-        sp: 0,
-        stack: BTreeMap::from([(0, Value::ReturnAddress)]),
-        flags: None,
-        path,
-        calls: Vec::new(),
-    };
-    initial.registers[usize::from(RBP)] = Value::CallerFrame;
-    // The last argument word is nearest the return address.
-    for (index, value) in parameters.into_iter().enumerate() {
-        let slot = 8 + 16 * (input_words - 1 - index) as i64;
-        initial.stack.insert(slot, Value::Word(value));
-    }
+    let initial = Machine::entry(path, parameters.into_iter().map(Value::Word).collect());
     let mut active = vec![(0, initial)];
     let mut outcomes = Vec::new();
     let mut budget = Budget(MAX_STEPS);
@@ -368,7 +431,59 @@ pub(super) fn execute(
             .instructions
             .get(pc)
             .ok_or("native execution falls through the function")?;
-        step(&body, pc, at, instruction, state, input_words, result, &mut active, &mut outcomes)?;
+        match advance(&body.index, pc, at, instruction, state)? {
+            Next::States(states) => active.extend(states),
+            Next::Return(state) => {
+                if !state.restores_entry() {
+                    return Err(
+                        "native return fails to restore its frame and return address".into(),
+                    );
+                }
+                let value = scalar_bits(result).map(|_| state.read(RAX)).transpose()?;
+                outcomes.push(Execution {
+                    path: state.path,
+                    calls: state.calls,
+                    outcome: Outcome::Return(value),
+                });
+            }
+            Next::Trap(state) => outcomes.push(Execution {
+                path: state.path,
+                calls: state.calls,
+                outcome: Outcome::Trap,
+            }),
+            Next::Call(mut state) => {
+                let &id = body
+                    .calls
+                    .get(&at)
+                    .ok_or("native call lacks a checked destination")?;
+                let callee = body.functions.get(id).ok_or("unknown native call target")?;
+                if !state.aligned()
+                    || scalar_bits(callee.result).is_none() && callee.result != Ty::Unit
+                {
+                    return Err("native call violates the scalar convention".into());
+                }
+                let arguments = (0..callee.parameters)
+                    .map(|word| match state.argument(word, callee.parameters)? {
+                        Value::Word(value) => Ok(value),
+                        _ => Err(String::from("native call lacks a scalar argument word")),
+                    })
+                    .collect::<Check<Vec<_>>>()?;
+                check_requirements(&state.path, callee, &arguments)?;
+                let prefix = state.path.clone();
+                let value =
+                    call_result(&mut state.path, input_words, state.calls.len(), callee.result)?;
+                state.calls.push(CallEvent {
+                    function: id,
+                    arguments,
+                    prefix,
+                });
+                state.finish_call();
+                if let Some(value) = value {
+                    state.registers[usize::from(RAX)] = Value::Word(value);
+                }
+                active.push((pc + 1, state));
+            }
+        }
         if active.len() + outcomes.len() > MAX_PATHS {
             return Err("native validation path budget exhausted".into());
         }
@@ -376,90 +491,30 @@ pub(super) fn execute(
     Ok(outcomes)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn step(
-    body: &Body<'_>,
+/// Execute one instruction that stays within the frame's registers and
+/// stack. A call, return, or trap goes back to the driver.
+pub(super) fn advance(
+    index: &BTreeMap<usize, usize>,
     pc: usize,
     at: usize,
     instruction: Instruction,
     mut state: Machine,
-    input_words: usize,
-    result: Ty,
-    active: &mut Vec<(usize, Machine)>,
-    outcomes: &mut Vec<Execution>,
-) -> Check<()> {
+) -> Check<Next> {
     // A fresh quotient is private to this instruction on this path.
     let fresh = 8 + MAX_CALLS + pc;
     let target = |target: usize| {
-        body.index
+        index
             .get(&target)
             .copied()
             .ok_or("native branch leaves its function's instructions")
     };
-    let mut next = |state: Machine| active.push((pc + 1, state));
+    let mut states = Vec::new();
     match instruction.kind {
-        Kind::Return => {
-            if state.sp != 0
-                || !matches!(state.stack.get(&0), Some(Value::ReturnAddress))
-                || !matches!(state.registers[usize::from(RBP)], Value::CallerFrame)
-            {
-                return Err("native return fails to restore its frame and return address".into());
-            }
-            let value = scalar_bits(result)
-                .map(|_| state.read(RAX))
-                .transpose()?;
-            outcomes.push(Execution {
-                path: state.path,
-                calls: state.calls,
-                outcome: Outcome::Return(value),
-            });
-        }
-        Kind::Trap => outcomes.push(Execution {
-            path: state.path,
-            calls: state.calls,
-            outcome: Outcome::Trap,
-        }),
-        Kind::Nop(_) => next(state),
-        Kind::Call(_) => {
-            let &id = body
-                .calls
-                .get(&at)
-                .ok_or("native call lacks a checked destination")?;
-            let callee = body.functions.get(id).ok_or("unknown native call target")?;
-            // The entry stack pointer is eight bytes past an aligned address.
-            if (state.sp + 8) % 16 != 0 || scalar_bits(callee.result).is_none() && callee.result != Ty::Unit {
-                return Err("native call violates the scalar convention".into());
-            }
-            let arguments = (0..callee.parameters)
-                .map(|index| {
-                    let slot = state.sp + 16 * (callee.parameters - 1 - index) as i64;
-                    match state.stack.get(&slot) {
-                        Some(Value::Word(value)) if slot < 0 => Ok(value.clone()),
-                        _ => Err(String::from("native call lacks a scalar argument word")),
-                    }
-                })
-                .collect::<Check<Vec<_>>>()?;
-            check_requirements(&state.path, callee, &arguments)?;
-            let prefix = state.path.clone();
-            let value = call_result(&mut state.path, input_words, state.calls.len(), callee.result)?;
-            state.calls.push(CallEvent {
-                function: id,
-                arguments,
-                prefix,
-            });
-            // The private convention preserves only the stack and frame.
-            for register in 0..16 {
-                if register != RSP && register != RBP {
-                    state.registers[usize::from(register)] = Value::Undefined;
-                }
-            }
-            state.flags = None;
-            if let Some(value) = value {
-                state.registers[usize::from(RAX)] = Value::Word(value);
-            }
-            next(state);
-        }
-        Kind::Jump(destination) => active.push((target(destination)?, state)),
+        Kind::Return => return Ok(Next::Return(state)),
+        Kind::Trap => return Ok(Next::Trap(state)),
+        Kind::Call(_) => return Ok(Next::Call(state)),
+        Kind::Nop(_) => states.push((pc + 1, state)),
+        Kind::Jump(destination) => states.push((target(destination)?, state)),
         Kind::Branch {
             condition: code,
             target: destination,
@@ -467,7 +522,7 @@ fn step(
             for truth in [false, true] {
                 let to = if truth { target(destination)? } else { pc + 1 };
                 for path in condition(&state, code, truth)? {
-                    active.push((to, state.with_path(path)));
+                    states.push((to, state.with_path(path)));
                 }
             }
         }
@@ -479,7 +534,7 @@ fn step(
                 for path in condition(&state, code, truth)? {
                     let mut state = state.with_path(path);
                     state.write(register, Value::LowByte(truth))?;
-                    active.push((pc + 1, state));
+                    states.push((pc + 1, state));
                 }
             }
         }
@@ -499,7 +554,7 @@ fn step(
                 return Err("native move reads an undefined value".into());
             }
             state.assign(destination, value)?;
-            next(state);
+            states.push((pc + 1, state));
         }
         // mov r32, r32 keeps the low half of a word.
         Kind::Move {
@@ -511,7 +566,7 @@ fn step(
             for (path, low) in integer::low_word_paths(&state.path, &value, 32, fresh)? {
                 let mut state = state.with_path(path);
                 state.write(register, Value::Word(low))?;
-                active.push((pc + 1, state));
+                states.push((pc + 1, state));
             }
         }
         Kind::Move {
@@ -520,7 +575,7 @@ fn step(
             source: Source::Immediate(value),
         } => {
             state.write(register, word(i128::from(value as u32)))?;
-            next(state);
+            states.push((pc + 1, state));
         }
         Kind::Extend {
             width,
@@ -531,22 +586,21 @@ fn step(
         } if signed == (width == WORD) => {
             if let (Value::LowByte(truth), false, 8) = (state.place(source)?, signed, from) {
                 state.write(destination, word(i128::from(truth)))?;
-                next(state);
-                return Ok(());
+                return Ok(Next::States(vec![(pc + 1, state)]));
             }
             let value = state.scalar(source)?;
             for (path, low) in integer::low_word_paths(&state.path, &value, from, fresh)? {
                 if !signed {
                     let mut state = state.with_path(path);
                     state.write(destination, Value::Word(low))?;
-                    active.push((pc + 1, state));
+                    states.push((pc + 1, state));
                     continue;
                 }
                 for (path, value) in integer::signed_paths(&path, &low, from)? {
                     for (path, extended) in integer::encode_paths(&path, &value, Ty::Signed(WORD))? {
                         let mut state = state.with_path(path);
                         state.write(destination, Value::Word(extended))?;
-                        active.push((pc + 1, state));
+                        states.push((pc + 1, state));
                     }
                 }
             }
@@ -557,12 +611,12 @@ fn step(
                 return Err("native push reads an undefined value".into());
             }
             state.push(value)?;
-            next(state);
+            states.push((pc + 1, state));
         }
         Kind::Pop(Place::Register(register)) => {
             let value = state.pop()?;
             state.write(register, value)?;
-            next(state);
+            states.push((pc + 1, state));
         }
         Kind::Leave => {
             let Value::Frame(frame) = state.registers[usize::from(RBP)] else {
@@ -574,7 +628,7 @@ fn step(
             state.set_sp(frame)?;
             let saved = state.pop()?;
             state.registers[usize::from(RBP)] = saved;
-            next(state);
+            states.push((pc + 1, state));
         }
         // The stack pointer moves by constants.
         Kind::Binary {
@@ -587,7 +641,7 @@ fn step(
             let sp = state.sp.checked_add(amount).ok_or("native stack pointer overflows")?;
             state.set_sp(sp)?;
             state.flags = None;
-            next(state);
+            states.push((pc + 1, state));
         }
         // The zeroing idiom does not read its register.
         Kind::Binary {
@@ -598,7 +652,7 @@ fn step(
         } if register == same => {
             state.write(register, word(0))?;
             state.flags = Some(Flags::Logic(Linear::constant(0)));
-            next(state);
+            states.push((pc + 1, state));
         }
         Kind::Binary {
             operation: operation @ (Binary::Add | Binary::Subtract | Binary::Compare),
@@ -620,7 +674,7 @@ fn step(
                 if operation != Binary::Compare {
                     state.assign(destination, Value::Word(result))?;
                 }
-                active.push((pc + 1, state));
+                states.push((pc + 1, state));
             }
         }
         Kind::Binary {
@@ -630,7 +684,7 @@ fn step(
             source: Source::Place(source),
         } if destination == source => {
             state.flags = Some(Flags::Logic(state.scalar(destination)?));
-            next(state);
+            states.push((pc + 1, state));
         }
         Kind::Unary {
             operation: operation @ (Unary::Negate | Unary::Increment | Unary::Decrement),
@@ -654,7 +708,7 @@ fn step(
                     carry: (operation == Unary::Negate).then_some(carry),
                 });
                 state.assign(operand, Value::Word(result))?;
-                active.push((pc + 1, state));
+                states.push((pc + 1, state));
             }
         }
         Kind::Shift {
@@ -667,14 +721,14 @@ fn step(
             (Shift::Right, Value::Word(value)) => {
                 state.flags = Some(Flags::Fit(value.clone(), count));
                 state.write(register, Value::Undefined)?;
-                next(state);
+                states.push((pc + 1, state));
             }
             // A left shift and its matching right shift keep the low bits.
             (Shift::Left, Value::Word(value)) => {
                 let value = value.clone();
                 state.write(register, Value::ShiftedLeft(value, count))?;
                 state.flags = None;
-                next(state);
+                states.push((pc + 1, state));
             }
             (Shift::Right, Value::ShiftedLeft(value, shifted)) if *shifted == count => {
                 let value = value.clone();
@@ -682,7 +736,7 @@ fn step(
                     let mut state = state.with_path(path);
                     state.write(register, Value::Word(low))?;
                     state.flags = None;
-                    active.push((pc + 1, state));
+                    states.push((pc + 1, state));
                 }
             }
             _ => return Err("unsupported native shift".into()),
@@ -694,7 +748,7 @@ fn step(
                 for path in restrict(&state.path, &sign, relation)? {
                     let mut state = state.with_path(path);
                     state.write(RDX, word(high))?;
-                    active.push((pc + 1, state));
+                    states.push((pc + 1, state));
                 }
             }
         }
@@ -747,7 +801,7 @@ fn step(
                                 state.write(RAX, Value::Word(quotient.clone()))?;
                                 state.write(RDX, Value::Word(remainder))?;
                                 state.flags = None;
-                                active.push((pc + 1, state));
+                                states.push((pc + 1, state));
                             }
                         }
                     }
@@ -760,5 +814,5 @@ fn step(
             ));
         }
     }
-    Ok(())
+    Ok(Next::States(states))
 }
