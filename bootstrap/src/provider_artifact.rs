@@ -1934,11 +1934,20 @@ mod tests {
     #[test]
     fn provider_release_requires_a_supported_call_abi_revision() {
         let mut encoded = Encoder::new(PROVIDER_MAGIC, Target::DarwinArm64);
-        encoded.append(&[3]).unwrap();
+        encoded.append(&[4]).unwrap();
         let Err(error) = Release::decode(&encoded.0, Target::DarwinArm64) else {
             panic!("accepted an unknown provider call ABI");
         };
         assert_eq!(error, "unsupported provider call ABI revision");
+        // Each revision belongs to the target whose bodies it describes.
+        for (revision, target) in [(3, Target::DarwinArm64), (1, Target::DarwinAmd64)] {
+            let mut encoded = Encoder::new(PROVIDER_MAGIC, target);
+            encoded.append(&[revision]).unwrap();
+            let Err(error) = Release::decode(&encoded.0, target) else {
+                panic!("accepted another target's provider call ABI");
+            };
+            assert_eq!(error, "provider release call ABI differs from its target");
+        }
     }
 
     #[test]
