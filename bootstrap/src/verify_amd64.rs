@@ -7,6 +7,9 @@
 //! source order, so the static site order proposes each binding. The concrete
 //! execution then compares the reached target and arguments on every call.
 
+#[path = "verify_amd64_host.rs"]
+pub(crate) mod host;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -140,7 +143,10 @@ fn bind_graph(image: &SelfHosted<'_>, program: &Program, scoped: bool) -> Result
             }
         }
         for &(at, instruction) in &instructions {
-            let (Kind::Jump(target) | Kind::Branch { target, .. }) = instruction.kind else {
+            let (Kind::Jump(target)
+            | Kind::Branch { target, .. }
+            | Kind::LoadCodeAddress { target, .. }) = instruction.kind
+            else {
                 continue;
             };
             if !starts.contains(&target) {
@@ -348,6 +354,8 @@ pub(crate) enum Scope {
     Closed,
     /// Each mapping scenario of `main`.
     Heap,
+    /// The host call sites of the bound functions.
+    Host,
 }
 
 pub(crate) fn verify(
@@ -360,5 +368,6 @@ pub(crate) fn verify(
     match scope {
         Scope::Closed => verify_program_bytes(bytes, program, lock, source),
         Scope::Heap => verify_heap_bytes(bytes, program, lock, source),
+        Scope::Host => host::verify_bytes(bytes, program, lock, source),
     }
 }

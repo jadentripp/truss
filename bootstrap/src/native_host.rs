@@ -257,6 +257,48 @@ fn verify_linked(
                          premise coherent AArch64 acquire and release observations make the published payload visible and expose the final tail after acquiring sender close\n\
                          premise slot reuse follows an acquired head publication, and scheduling and polling govern eventual execution\n");
     }
+    host_premises(
+        &mut report,
+        &assumptions,
+        HostSites {
+            pipe_no_signal: sites
+                .iter()
+                .any(|site| matches!(site.kind, SiteKind::PipeNoSignal)),
+            poll_batch: sites.iter().any(|site| matches!(site.kind, SiteKind::PollBatch)),
+            environment_find: sites.iter().any(|site| matches!(site.kind, SiteKind::EnvironmentFind)),
+            subprocess_stdio: sites.iter().any(|site| matches!(site.kind, SiteKind::SubprocessStdio)),
+            subprocess_replace: sites.iter().any(|site| matches!(site.kind, SiteKind::SubprocessReplace)),
+        },
+    );
+    writeln!(
+        report,
+        "resolved {import_count} import sites in the bound call graph, {} import sites in the full image",
+        image.external_calls.len(),
+    )
+    .unwrap();
+    for assumption in assumptions {
+        writeln!(report, "assumption {assumption}").unwrap();
+    }
+    write!(
+        report,
+        "image-sha256 {}\nsource-sha256 {source}\nlock-sha256 {lock}",
+        sha256(bytes),
+    )
+    .unwrap();
+    Ok(report)
+}
+
+/// The composite host operations that a verified call graph reaches.
+pub(crate) struct HostSites {
+    pub(crate) pipe_no_signal: bool,
+    pub(crate) poll_batch: bool,
+    pub(crate) environment_find: bool,
+    pub(crate) subprocess_stdio: bool,
+    pub(crate) subprocess_replace: bool,
+}
+
+/// State the scope and premises of the host operations that a report names.
+pub(crate) fn host_premises(report: &mut String, assumptions: &BTreeSet<String>, sites: HostSites) {
     if assumptions.contains(&Import::SetIpv6Only.assumption()) {
         report.push_str("premise Darwin setsockopt applies IPV6_V6ONLY to the supplied live IPv6 socket before bind on success\n");
     }
@@ -282,13 +324,11 @@ fn verify_linked(
     if assumptions.contains(&Import::Entropy.assumption()) {
         report.push_str("premise Darwin getentropy fills the entire offered writable span on success using the system random generator, accesses only that span, and does not retain its address\n");
     }
-    if sites
-        .iter()
-        .any(|site| matches!(site.kind, SiteKind::PipeNoSignal))
+    if sites.pipe_no_signal
     {
         report.push_str("premise Darwin fcntl with F_SETNOSIGPIPE suppresses SIGPIPE for writes through the configured descriptor\n");
     }
-    if sites.iter().any(|site| matches!(site.kind, SiteKind::PollBatch)) {
+    if sites.poll_batch {
         report.push_str("scope capacity, alignment and timeout projection for bounded Darwin poll batches\n\
                          premise Darwin poll copies only the submitted one to sixteen private eight-byte rows and reports readiness through their revents fields\n");
     }
@@ -306,15 +346,15 @@ fn verify_linked(
         report.push_str("scope private selection mask and selected signal projection\n\
                          premise selected signals stay blocked and an observed pending signal stays available until sigwait under the single-consumer premise\n");
     }
-    if sites.iter().any(|site| matches!(site.kind, SiteKind::EnvironmentFind)) {
+    if sites.environment_find {
         report.push_str("scope bounded process environment name search and value reads\n\
                          premises Darwin _NSGetEnviron supplies a live null-terminated pointer table of NUL-terminated strings that remains stable during lookup. Byte reads use a returned value and stop at its first NUL\n");
     }
-    if sites.iter().any(|site| matches!(site.kind, SiteKind::SubprocessStdio)) {
+    if sites.subprocess_stdio {
         report.push_str("scope bounded explicit child argv/envp, private file actions and selected stdin/stdout destinations\n\
                          premises Darwin makes distinct child descriptors blocking, preserves close-on-exec for untransferred descriptors, and honors explicit posix_spawn file actions and live byte spans\n");
     }
-    if sites.iter().any(|site| matches!(site.kind, SiteKind::SubprocessReplace)) {
+    if sites.subprocess_replace {
         report.push_str("scope bounded explicit child argv and envp tables, spawn, and exact-child wait\n\
                          premises Darwin posix_spawn consumes the live NUL-terminated spans and copies exactly the supplied envp for the child. waitpid reports the selected child's state\n");
     }
@@ -344,22 +384,6 @@ fn verify_linked(
                          premise BSD recv and send perform nonblocking accesses within the callback span, and the context is released before the private callback state\n\
                          premise SSLRead and SSLWrite borrow their application byte spans only for the call and report processed counts within those spans\n");
     }
-    writeln!(
-        report,
-        "resolved {import_count} import sites in the bound call graph, {} import sites in the full image",
-        image.external_calls.len(),
-    )
-    .unwrap();
-    for assumption in assumptions {
-        writeln!(report, "assumption {assumption}").unwrap();
-    }
-    write!(
-        report,
-        "image-sha256 {}\nsource-sha256 {source}\nlock-sha256 {lock}",
-        sha256(bytes),
-    )
-    .unwrap();
-    Ok(report)
 }
 
 fn verify_mutex_transactions(

@@ -75,6 +75,8 @@ pub(crate) enum Kind {
     /// Zero or sign extension from `from` bits into a register of `width` bits.
     Extend { width: u8, from: u8, signed: bool, destination: u8, source: Place },
     LoadAddress { destination: u8, address: Memory },
+    /// The address of a text offset, formed relative to the next instruction.
+    LoadCodeAddress { destination: u8, target: usize },
     Binary { operation: Binary, width: u8, destination: Place, source: Source },
     Unary { operation: Unary, width: u8, operand: Place },
     /// Unsigned RDX:RAX = RAX * operand.
@@ -90,6 +92,8 @@ pub(crate) enum Kind {
     Push(Source),
     Pop(Place),
     Call(usize),
+    /// A call through a register, which reaches a mutex predicate thunk.
+    CallRegister(u8),
     Jump(usize),
     /// A conditional branch on the low four bits of its opcode.
     Branch { condition: u8, target: usize },
@@ -329,6 +333,15 @@ pub(crate) fn decode(text: &[u8], pc: usize) -> Check<Instruction> {
                 source: Source::Place(source),
             }
         }
+        // lea register, [rip + rel32] names the private thunk of a callback.
+        0x8d if cursor.bytes.get(cursor.at).is_some_and(|byte| byte & 0xc7 == 0x05) => {
+            let destination = ((cursor.byte()? >> 3) & 7) | prefix.register;
+            let displacement = cursor.signed(4)?;
+            Kind::LoadCodeAddress {
+                destination,
+                target: target(pc, cursor.at, displacement, text.len())?,
+            }
+        }
         0x8d => {
             let (register, place) = modrm(&mut cursor, prefix)?;
             Kind::LoadAddress { destination: register, address: memory(place)? }
@@ -416,6 +429,10 @@ pub(crate) fn decode(text: &[u8], pc: usize) -> Check<Instruction> {
             match register & 7 {
                 0 => Kind::Unary { operation: Unary::Increment, width, operand },
                 1 => Kind::Unary { operation: Unary::Decrement, width, operand },
+                2 if opcode == 0xff => match operand {
+                    Place::Register(register) => Kind::CallRegister(register),
+                    Place::Memory(_) => return Err(unsupported()),
+                },
                 6 if opcode == 0xff => Kind::Push(Source::Place(operand)),
                 _ => return Err(unsupported()),
             }

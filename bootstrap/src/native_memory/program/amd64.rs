@@ -1503,6 +1503,9 @@ impl Interpreter<'_> {
                 }
                 self.write(frame, RCX, scalar(0))
             }
+            Kind::LoadCodeAddress { .. } | Kind::CallRegister(_) => {
+                Err("closed native execution does not admit a callback thunk".into())
+            }
             Kind::Call(_)
             | Kind::Jump(_)
             | Kind::Branch { .. }

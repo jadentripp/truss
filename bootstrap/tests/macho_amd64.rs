@@ -568,6 +568,11 @@ fn stage_one(fixture: &Fixture) -> PathBuf {
 // Build a locked fixture with the self-hosted compiler and run it.
 fn self_hosted_image(fixture: &Fixture, name: &str) -> (PathBuf, Vec<u8>) {
     let package = fixture.package(name);
+    let image = self_hosted_build(fixture, &package, name);
+    (package, image)
+}
+
+fn self_hosted_build(fixture: &Fixture, package: &Path, name: &str) -> Vec<u8> {
     let path = fixture.0.join(format!("{name}-native"));
     success(
         Command::new(stage_one(fixture))
@@ -578,8 +583,7 @@ fn self_hosted_image(fixture: &Fixture, name: &str) -> (PathBuf, Vec<u8>) {
             .arg(&path),
     );
     assert_eq!(Command::new(&path).status().unwrap().code(), Some(0), "{name}");
-    let image = fs::read(&path).unwrap();
-    (package, image)
+    fs::read(&path).unwrap()
 }
 
 fn verify_scope(package: &Path, image: &[u8], scope: &[&str]) -> Output {
@@ -704,7 +708,7 @@ fn amd64_macos_self_hosted_closed_execution_binds_calls_and_rejects_changed_inst
         &package,
         &image,
         &["--function", "swap"],
-        "x86_64-apple-darwin verification admits the default and --heap scopes",
+        "x86_64-apple-darwin verification admits the default, --heap, and --host scopes",
     );
 }
 
@@ -747,4 +751,158 @@ fn amd64_macos_self_hosted_heap_scenarios_check_mappings_and_typed_accesses() {
     let mut leaked = image.clone();
     leaked[release..release + 5].copy_from_slice(&[0x0f, 0x1f, 0x44, 0x00, 0x00]);
     reject_scope(&package, &leaked, &["--heap"], "heap scenario 0: ");
+}
+
+// The site lines of a host report, as (function, text offset, operation).
+fn reported_sites(report: &str) -> Vec<(&str, usize, &str)> {
+    report
+        .lines()
+        .filter_map(|line| line.strip_prefix("site "))
+        .map(|line| {
+            let mut fields = line.split(' ');
+            let function = fields.next().unwrap();
+            let offset = fields.next().unwrap().trim_start_matches("__text+0x");
+            let operation = fields.next().unwrap();
+            (function, usize::from_str_radix(offset, 16).unwrap(), operation)
+        })
+        .collect()
+}
+
+#[test]
+fn amd64_macos_self_hosted_host_sites_match_their_operations_and_adapters() {
+    let fixture = Fixture::new();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let source = checkout.join("programs/parallel-pipeline");
+    let package = fixture.0.join("parallel-pipeline");
+    fs::create_dir(&package).unwrap();
+    for file in ["main.truss", "worker.truss", "package.truss", LOCK] {
+        fs::copy(source.join(file), package.join(file)).unwrap();
+    }
+    fetch_fixture(&package);
+    let image = self_hosted_build(&fixture, &package, "parallel-pipeline");
+    let result = verify_scope(&package, &image, &["--host"]);
+    let report = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(report.starts_with("verified 25 linked host ABI sites\n"), "{report}");
+    assert!(report.contains(
+        "scope exact site instructions, audited adapter instructions, \
+         and resolved Darwin dylib targets in source-bound functions\n"
+    ));
+    let sites = reported_sites(&report);
+    let site = |function: &str, operation: &str| {
+        sites
+            .iter()
+            .find(|&&(name, _, reached)| name == function && reached == operation)
+            .map(|&(_, offset, _)| TEXT + offset)
+            .unwrap_or_else(|| panic!("{function} {operation}: {report}"))
+    };
+    for (function, operation) in [
+        ("pipeline", "runtime_channel_create"),
+        ("pipeline", "runtime_map"),
+        ("pipeline", "runtime_thread_spawn"),
+        ("pipeline", "runtime_thread_join"),
+        ("pipeline", "runtime_unmap"),
+        ("submit_frame", "runtime_channel_send"),
+        ("drain", "runtime_channel_receive"),
+        ("reclaim", "runtime_channel_reclaim"),
+        ("reserve", "memory_map"),
+        ("release", "memory_unmap"),
+        ("announce_success", "byte_write"),
+    ] {
+        assert_eq!(image[site(function, operation)], 0xe8, "{function} {operation}");
+    }
+    for inline in ["channel_close_sender", "request_cancellation", "cancellation_requested"] {
+        assert!(
+            report.lines().any(|line| line.starts_with("inline site ") && line.ends_with(inline)),
+            "{inline}: {report}"
+        );
+    }
+    for assumption in [
+        "darwin.libSystem.mmap.zeroed-private-byte-region.v1",
+        "darwin.libSystem.pthread_create.scoped-view.v1",
+        "darwin.libSystem.pthread_join.visibility.v1",
+    ] {
+        assert!(
+            report.lines().any(|line| line.strip_prefix("assumption ") == Some(assumption)),
+            "{assumption}: {report}"
+        );
+    }
+
+    // A site that reaches another adapter, passes another element stride,
+    // or skips a result projection differs from its approved operation.
+    let send = site("submit_frame", "runtime_channel_send");
+    let receive = site("drain", "runtime_channel_receive");
+    let target = |at: usize| {
+        let field = i32::from_le_bytes(image[at + 1..at + 5].try_into().unwrap());
+        (at + 5).checked_add_signed(field as isize).unwrap()
+    };
+    let mut redirected = image.clone();
+    let delta = i32::try_from(target(receive) as i64 - (send + 5) as i64).unwrap();
+    redirected[send + 1..send + 5].copy_from_slice(&delta.to_le_bytes());
+    reject_scope(
+        &package,
+        &redirected,
+        &["--host"],
+        "linked channel_send site differs from approved function submit_frame",
+    );
+    // The stride is the immediate of the movabs rcx before the call.
+    let mut stride = image.clone();
+    assert_eq!(stride[send - 10..send - 8], [0x48, 0xb9]);
+    stride[send - 8] ^= 8;
+    reject_scope(
+        &package,
+        &stride,
+        &["--host"],
+        "linked channel_send site differs from approved function submit_frame",
+    );
+    let map = site("reserve", "memory_map");
+    let mut unprojected = image.clone();
+    // After the call drops its argument, sub rsp, 8; push rax becomes
+    // sub rsp, 8; push rdx.
+    assert_eq!(unprojected[map + 12..map + 17], [0x48, 0x83, 0xec, 0x08, 0x50]);
+    unprojected[map + 16] = 0x52;
+    reject_scope(
+        &package,
+        &unprojected,
+        &["--host"],
+        "linked memory_map site differs from approved function reserve",
+    );
+    reject_scope(
+        &package,
+        &image,
+        &["--mutex"],
+        "x86_64-apple-darwin verification admits the default, --heap, and --host scopes",
+    );
+}
+
+#[test]
+fn amd64_macos_self_hosted_mutex_sites_bind_their_callbacks() {
+    let fixture = Fixture::new();
+    let package = fixture.0.join("mutex-callbacks");
+    fs::create_dir(&package).unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    fs::copy(fixtures.join("mutex-transactions.truss"), package.join("main.truss")).unwrap();
+    fs::write(package.join("package.truss"), "package \"mutex-callbacks\" {}").unwrap();
+    success(truss("lock", &package).arg("--offline"));
+    let image = self_hosted_build(&fixture, &package, "mutex-callbacks");
+    let result = verify_scope(&package, &image, &["--host"]);
+    let report = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    for premise in [
+        "os_unfair_lock_lock.acquire",
+        "os_unfair_lock_trylock.acquire",
+        "os_unfair_lock_unlock.release",
+        "immutable thunk installed by its constructor",
+    ] {
+        assert!(report.contains(premise), "{report}");
+    }
+    let sites = reported_sites(&report);
+    let (_, lock, _) = *sites
+        .iter()
+        .find(|&&(_, _, operation)| operation == "runtime_mutex_try_lock")
+        .unwrap();
+    // An update that skips its lock is no longer the approved transaction.
+    let mut unlocked = image.clone();
+    unlocked[TEXT + lock..TEXT + lock + 5].copy_from_slice(&[0x0f, 0x1f, 0x44, 0x00, 0x00]);
+    reject_scope(&package, &unlocked, &["--host"], "site differs from approved function");
 }
