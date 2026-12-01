@@ -11,6 +11,7 @@ mod darwin_amd64;
 mod diagnostic;
 mod elaborate;
 mod amd64_codegen;
+mod amd64_decode;
 mod elf_amd64;
 mod elf_amd64_dynamic;
 mod elf_exec;
