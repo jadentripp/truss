@@ -88,8 +88,9 @@ fn darwin_amd64_object(
     program: &Program,
     lock_id: Digest,
     source_id: Digest,
+    debug_traps: bool,
 ) -> Result<DarwinAmd64, String> {
-    let code = crate::amd64_codegen::generate_darwin(program)?;
+    let code = crate::amd64_codegen::generate_darwin(program, debug_traps)?;
     let mut evidence = AMD64_DARWIN_EVIDENCE.to_vec();
     evidence.extend_from_slice(lock_id.as_bytes());
     evidence.extend_from_slice(source_id.as_bytes());
@@ -132,8 +133,9 @@ pub(crate) fn link_darwin_amd64(
     lock_id: Digest,
     source_id: Digest,
     destination: &Path,
+    debug_traps: bool,
 ) -> Result<Executable, String> {
-    let object = darwin_amd64_object(program, lock_id, source_id)?;
+    let object = darwin_amd64_object(program, lock_id, source_id, debug_traps)?;
     if crate::macho_amd64::managed_import(&object.code)? {
         return Err("Rustls native import requires truss build-native".into());
     }
@@ -153,21 +155,67 @@ pub(crate) fn verify_darwin_amd64(
     lock: Digest,
     source: Digest,
 ) -> Result<String, String> {
-    let mut object = darwin_amd64_object(program, lock, source)?;
     let image = artifact::read_bytes(path)?;
-    // A managed image carries its approved native lock after the evidence.
-    if let Some(native_lock) = crate::macho_amd64::Bound::read(&image)?.native_lock {
-        if !crate::macho_amd64::managed_import(&object.code)? {
-            return Err("unexpected native lock identity on an ordinary image".into());
-        }
-        native_evidence::append(&mut object.evidence, native_lock);
-    }
-    crate::macho_amd64::verify(&image, &object.code, &object.evidence, &object.symbols)?;
+    let object = darwin_amd64_checked(&image, program, lock, source)?;
+    let _ = &object;
     Ok(format!(
         "verified complete amd64 Mach-O image\ntarget {}\npackage-lock-sha256 {lock}\nsource-sha256 {source}\nimage-sha256 {}\npremise the Darwin loader binds each host symbol to its documented operation",
         Target::DarwinAmd64.name(),
         sha256(&image),
     ))
+}
+
+// Regenerate the object for an image and verify the image against it. A
+// debug-trap build and an ordinary build are both admitted.
+fn darwin_amd64_checked(
+    image: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<DarwinAmd64, String> {
+    let check = |debug_traps| {
+        let mut object = darwin_amd64_object(program, lock, source, debug_traps)?;
+        darwin_amd64_verify(image, &mut object)?;
+        Ok(object)
+    };
+    check(false).or_else(|error: String| check(true).map_err(|_| error))
+}
+
+/// The function byte ranges of a verified bootstrap image, relative to
+/// `__text`, and the text itself.
+pub(crate) fn darwin_amd64_source_ranges(
+    image: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<(std::collections::BTreeMap<usize, std::ops::Range<usize>>, Vec<u8>), String> {
+    let object = darwin_amd64_checked(image, program, lock, source)?;
+    let entry = crate::macho_amd64::ENTRY_BYTES;
+    let mut starts: Vec<_> = object.code.functions.iter().copied().enumerate().collect();
+    starts.sort_by_key(|&(_, start)| start);
+    let mut ranges = std::collections::BTreeMap::new();
+    for (index, &(id, start)) in starts.iter().enumerate() {
+        let end = starts.get(index + 1).map_or(object.code.text.len(), |&(_, next)| next);
+        ranges.insert(id, entry + start..entry + end);
+    }
+    let text = image
+        .get(macho_exec::CODE_OFFSET..macho_exec::CODE_OFFSET + entry + object.code.text.len())
+        .ok_or("truncated amd64 Mach-O text")?
+        .to_vec();
+    Ok((ranges, text))
+}
+
+fn darwin_amd64_verify(image: &[u8], object: &mut DarwinAmd64) -> Result<(), String> {
+    // A managed image carries its approved native lock after the evidence.
+    // A malformed image has none, and fails the structural check below.
+    let bound = crate::macho_amd64::Bound::read(image).ok();
+    if let Some(native_lock) = bound.and_then(|bound| bound.native_lock) {
+        if !crate::macho_amd64::managed_import(&object.code)? {
+            return Err("unexpected native lock identity on an ordinary image".into());
+        }
+        native_evidence::append(&mut object.evidence, native_lock);
+    }
+    crate::macho_amd64::verify(image, &object.code, &object.evidence, &object.symbols)
 }
 
 pub(crate) fn verify_linux_amd64(
@@ -506,7 +554,7 @@ pub(crate) fn link_approved(
     target: Target,
 ) -> Result<(Executable, Digest), String> {
     if target == Target::DarwinAmd64 {
-        let mut object = darwin_amd64_object(program, lock_id, source_id)?;
+        let mut object = darwin_amd64_object(program, lock_id, source_id, false)?;
         if !crate::macho_amd64::managed_import(&object.code)? {
             return Err("native build has no Rustls native imports".into());
         }

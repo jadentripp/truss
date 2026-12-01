@@ -782,7 +782,13 @@ fn compile_loaded_package(
         native_report = Some((approval, image));
         executable
     } else if inputs.target == Target::DarwinAmd64 {
-        native::link_darwin_amd64(&program, loaded.lock_id, loaded.source_id, &destination)?
+        native::link_darwin_amd64(
+            &program,
+            loaded.lock_id,
+            loaded.source_id,
+            &destination,
+            options.debug_traps,
+        )?
     } else if inputs.target == Target::LinuxAmd64 {
         native::link_linux_amd64(&program, &destination)?
     } else if inputs.target == Target::LinuxArm64 {
@@ -891,7 +897,7 @@ fn check_source(
             .map_err(|error| Diagnostic::new(Code::Elaboration, error))?;
     }
     if inputs.target == Target::DarwinAmd64 && options.action == Action::Check {
-        amd64_codegen::generate_darwin(&program)
+        amd64_codegen::generate_darwin(&program, false)
             .map_err(|error| Diagnostic::new(Code::Elaboration, error))?;
     }
     let published = package_proof::replay_imports(
@@ -1257,11 +1263,12 @@ impl Options {
                                 | Action::Assemble
                                 | Action::Verify
                         )
+                        || *target == Target::DarwinAmd64 && action == Action::Symbolize
                 })
                 .ok_or_else(|| format!("unsupported target {name:?}; expected {TARGET}"))?,
         };
-        if target != Target::DarwinArm64 && debug_traps {
-            return Err("only ARM64 macOS packages support --debug-traps".into());
+        if !matches!(target, Target::DarwinArm64 | Target::DarwinAmd64) && debug_traps {
+            return Err("only macOS packages support --debug-traps".into());
         }
         if action == Action::Assemble && input.is_none() {
             return Err("assemble requires an assembly input file".into());

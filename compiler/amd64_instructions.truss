@@ -10,7 +10,28 @@ const AMD64_PUSH_OPERAND: UnsignedWord = 343747101512 // sub rsp, 8; push rax
 const AMD64_POP_RAX: UnsignedWord = 37656676440 // pop rax; add rsp, 8
 const AMD64_POP_RCX: UnsignedWord = 37656676441 // pop rcx; add rsp, 8
 
-record Amd64Encoder { position: UnsignedWord, writing: Bool, exhausted: Bool }
+// A nonzero trap span is the packed source extent of the checked arithmetic
+// being lowered for a debug build.
+record Amd64Encoder { position: UnsignedWord, writing: Bool, exhausted: Bool, trap_span: UnsignedWord }
+
+// Trap unless the condition of the short branch `success` holds. A debug trap
+// stays inline and names its source extent in three long NOPs: the tag, the
+// start, and the end. UD2 is the stopped address.
+function amd64_trap_unless(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, success: UnsignedWord)
+    -> () effects { write(code), read(out), write(out) } {
+    if out.trap_span == 0 {
+        amd64_put(code, out, 4, 112 + success + 512 + 65536 * AMD64_UD2) // jcc over ud2
+        return
+    }
+    amd64_put(code, out, 2, 112 + success + 256 * 23) // jcc over the marker and ud2
+    amd64_put(code, out, 3, 8396559) // nop dword [rax + disp32]
+    amd64_put(code, out, 4, TRAP_SOURCE_MARKER)
+    amd64_put(code, out, 3, 8396559)
+    amd64_put(code, out, 4, out.trap_span modulo TRAP_SOURCE_WIDTH)
+    amd64_put(code, out, 3, 8396559)
+    amd64_put(code, out, 4, out.trap_span / TRAP_SOURCE_WIDTH)
+    amd64_put(code, out, 2, AMD64_UD2)
+}
 
 function amd64_put(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, bytes: UnsignedWord, value: UnsignedWord)
     -> () effects { write(code), read(out), write(out) } {
@@ -162,7 +183,7 @@ function amd64_fit_unsigned(
         amd64_put(code, out, 3, 12749128) // mov rdx, rax
         amd64_put(code, out, 3, 15384904) // shr rdx, immediate; updates ZF
         amd64_put(code, out, 1, bits)
-        amd64_put(code, out, 4, 185533044) // jz over ud2
+        amd64_trap_unless(code, out, 4) // jz
     }
 }
 
@@ -175,10 +196,10 @@ function amd64_unsigned_arithmetic(
         let instruction: UnsignedWord = if operation == 20 { 13107528 } // add rax, rcx
             else if operation == 21 { 13117768 } else { 14808904 } // sub or unsigned mul
         amd64_put(code, out, 3, instruction)
-        amd64_put(code, out, 4, 185533043) // jnc over ud2 (carry, borrow, or high product)
+        amd64_trap_unless(code, out, 3) // jnc (carry, borrow, or high product)
     } else {
         amd64_put(code, out, 3, 13206856) // test rcx, rcx
-        amd64_put(code, out, 4, 185533045) // jnz over ud2
+        amd64_trap_unless(code, out, 5) // jnz
         amd64_put(code, out, 5, 1039235863089) // xor edx, edx; div rcx
         if operation == 24 { amd64_put(code, out, 3, 13666632) } // mov rax, rdx (remainder)
     }

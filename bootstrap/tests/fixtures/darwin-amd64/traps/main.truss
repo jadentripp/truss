@@ -1,0 +1,9 @@
+function scale(value: UInt8, factor: UInt8) -> UInt8 {
+    value * factor + 1
+}
+
+function main() -> UInt8 effects { read_stdin } {
+    let byte = read_byte()
+    if byte >= 256 { return 0 }
+    scale(UInt8(byte), 3)
+}

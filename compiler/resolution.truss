@@ -35,6 +35,7 @@ const RESOLUTION_AMD64_TARGET: UnsignedWord = 10
 const RESOLUTION_LINUX_TLS_ENGINE: UnsignedWord = 11
 const RESOLUTION_AMD64_DARWIN: UnsignedWord = 12
 const RESOLUTION_AMD64_DARWIN_CANDIDATE: UnsignedWord = 13
+const RESOLUTION_AMD64_DARWIN_DEBUG: UnsignedWord = 14
 // Scoped profiles share their low option across Linux architectures.
 const RESOLUTION_AMD64_PROFILE_BASE: UnsignedWord = 16
 const RESOLUTION_ROOT_PROOF_LENGTH: UnsignedWord = 26
@@ -48,7 +49,8 @@ function package_resolution_option(mode: PackageTargetMode, target: PackageTarge
         return if debug { RESOLUTION_DARWIN_DEBUG } else { 0 }
     }
     if target == Amd64DarwinTarget {
-        return if mode == DarwinAmd64NativeCandidate { RESOLUTION_AMD64_DARWIN_CANDIDATE } else { RESOLUTION_AMD64_DARWIN }
+        if mode == DarwinAmd64NativeCandidate { return RESOLUTION_AMD64_DARWIN_CANDIDATE }
+        return if debug { RESOLUTION_AMD64_DARWIN_DEBUG } else { RESOLUTION_AMD64_DARWIN }
     }
     let sqlite = elf_sqlite_profile(mode)
     let scope = if mode == LinuxAmd64TlsEngineCandidate or mode == LinuxTlsEngineCandidate { RESOLUTION_LINUX_TLS_ENGINE }
@@ -69,7 +71,7 @@ function resolution_native_profile(native: UnsignedWord) -> UnsignedWord {
 }
 
 function resolution_target_triple(native: UnsignedWord) -> PackageTargetTriple {
-    if native == RESOLUTION_AMD64_DARWIN or native == RESOLUTION_AMD64_DARWIN_CANDIDATE { return Amd64DarwinTarget }
+    if native >= RESOLUTION_AMD64_DARWIN and native <= RESOLUTION_AMD64_DARWIN_DEBUG { return Amd64DarwinTarget }
     if native == RESOLUTION_AMD64_TARGET or native >= RESOLUTION_AMD64_PROFILE_BASE { return Amd64LinuxTarget }
     if native == RESOLUTION_LINUX_TLS_ENGINE
         or (native >= RESOLUTION_LINUX_ELF and native <= RESOLUTION_LINUX_SQLITE_TOOL

@@ -53,8 +53,8 @@ pub(crate) fn generate(program: &Program) -> Result<Object, String> {
 }
 
 /// Lower a program for x86-64 macOS, where host operations bind to libSystem.
-pub(crate) fn generate_darwin(program: &Program) -> Result<Object, String> {
-    generate_for(program, Linkage::Darwin)
+pub(crate) fn generate_darwin(program: &Program, debug_traps: bool) -> Result<Object, String> {
+    generate_with_traps(program, Linkage::Darwin, debug_traps)
 }
 
 pub(crate) fn generate_sqlite_version(program: &Program) -> Result<Object, String> {
@@ -92,6 +92,14 @@ pub(crate) fn generate_tls(
 }
 
 fn generate_for(program: &Program, linkage: Linkage) -> Result<Object, String> {
+    generate_with_traps(program, linkage, false)
+}
+
+fn generate_with_traps(
+    program: &Program,
+    linkage: Linkage,
+    debug_traps: bool,
+) -> Result<Object, String> {
     let entry = program.executable_entry()?;
     let main = &program.functions[entry];
     if main.parameters != 0 || main.result != Ty::Unsigned(8) {
@@ -106,6 +114,8 @@ fn generate_for(program: &Program, linkage: Linkage) -> Result<Object, String> {
         traps: Vec::new(),
         frame_extent: 0,
         indirect_result: false,
+        debug_traps,
+        trap_span: None,
     };
     let mut functions = Vec::with_capacity(program.functions.len());
     let mut slots = vec![None; program.functions.len()];
@@ -231,6 +241,9 @@ struct Writer<'a> {
     traps: Vec<usize>,
     frame_extent: usize,
     indirect_result: bool,
+    debug_traps: bool,
+    // The source extent of the checked arithmetic being lowered.
+    trap_span: Option<(u32, u32)>,
 }
 
 impl Writer<'_> {
@@ -411,6 +424,15 @@ impl Writer<'_> {
     }
 
     fn trap_if(&mut self, code: u8) {
+        if let Some((start, end)) = self.trap_span {
+            // A debug trap stays inline and names its source extent. Skip it
+            // with the inverse short branch.
+            let marker = crate::source_map::amd64_trap_marker(start, end);
+            self.emit(&[0x70 | ((code ^ 1) & 0x0f), marker.len() as u8 + 2]);
+            self.emit(&marker);
+            self.emit(&[0x0f, 0x0b]);
+            return;
+        }
         let site = self.branch(&[0x0f, code]);
         self.traps.push(site);
     }
@@ -720,10 +742,11 @@ impl Writer<'_> {
                 right,
                 checked,
             } => {
-                self.binary(*op, left, right, *checked, expr.ty, depth + 1)?;
+                let span = if self.debug_traps { expr.arithmetic_span } else { None };
+                self.binary(*op, left, right, *checked, expr.ty, depth + 1, span)?;
             }
             ExprKind::WrappingInteger { op, left, right } => {
-                self.binary(*op, left, right, false, expr.ty, depth + 1)?;
+                self.binary(*op, left, right, false, expr.ty, depth + 1, None)?;
                 if let Ty::Unsigned(bits) = expr.ty {
                     self.truncate(bits);
                 }
@@ -1096,6 +1119,7 @@ impl Writer<'_> {
         checked: bool,
         ty: Ty,
         depth: usize,
+        span: Option<(u32, u32)>,
     ) -> Result<(), String> {
         self.scalar(left, depth)?;
         if matches!(op, Binary::And | Binary::Or) {
@@ -1107,7 +1131,10 @@ impl Writer<'_> {
         self.save();
         self.scalar(right, depth)?;
         self.restore(0x59); // rcx = left, rax = right
-        self.binary_operation(op, left.ty, ty, checked)
+        self.trap_span = span;
+        let finished = self.binary_operation(op, left.ty, ty, checked);
+        self.trap_span = None;
+        finished
     }
 
     fn binary_operation(

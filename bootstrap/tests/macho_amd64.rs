@@ -40,7 +40,7 @@ impl Fixture {
         let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
-            "stdio" | "bytes-io" => fixtures.join("darwin-amd64").join(name),
+            "stdio" | "bytes-io" | "traps" => fixtures.join("darwin-amd64").join(name),
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
             _ => fixtures.join("linux-amd64").join(name),
         };
@@ -480,4 +480,39 @@ fn amd64_macos_scoped_threads_and_channels_replay_run_and_verify() {
             b"parallel pipeline verified both frames, backpressure, and cancellation\n"
         );
     }
+}
+
+#[test]
+fn amd64_macos_debug_traps_name_their_source_and_symbolize() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let fixture = Fixture::new();
+    let package = fixture.package("traps");
+    let path = package.join("debug");
+    success(
+        truss("build", &package)
+            .args(["--offline", "--locked", "--debug-traps", "-o"])
+            .arg(&path),
+    );
+    success(truss("verify", &package).arg("--image").arg(&path));
+    assert_eq!(run_with_input(&path, &package, b"A").status.code(), Some(196));
+    // 122 * 3 leaves UInt8, so the checked product stops at its trap.
+    assert_eq!(run_with_input(&path, &package, b"z").status.signal(), Some(4));
+
+    let report = success(truss("symbolize", &package).arg("--image").arg(&path));
+    let report = String::from_utf8(report.stdout).unwrap();
+    assert!(report.contains(r#""target":"x86_64-apple-darwin""#), "{report}");
+    assert!(report.contains(r#""name":"scale""#), "{report}");
+    for expression in ["value * factor", "value * factor + 1"] {
+        assert!(
+            report.contains(&format!(r#""expression":"{expression}""#)),
+            "{report}"
+        );
+    }
+
+    // An ordinary build shares one trap and names no expressions.
+    let plain = locked_fixture_image(&package, "amd64-traps");
+    assert_eq!(run_with_input(&plain, &package, b"z").status.signal(), Some(4));
+    let report = success(truss("symbolize", &package).arg("--image").arg(&plain));
+    assert!(!String::from_utf8(report.stdout).unwrap().contains("arithmetic_traps"));
 }

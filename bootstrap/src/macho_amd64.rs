@@ -26,6 +26,7 @@ const ENTRY: &[u8] = &[
     0xc3, // ret
 ];
 const ENTRY_CALL: usize = 4;
+pub(crate) const ENTRY_BYTES: usize = ENTRY.len();
 
 /// A call from linked text to a symbol that the loader binds.
 struct Bind {

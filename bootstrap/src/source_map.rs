@@ -11,7 +11,8 @@ use crate::{
     diagnostic::write_json_string,
     ir::Program,
     linked, native,
-    package::{Inputs, Loaded, SourceLocation, TARGET},
+    package::{Inputs, Loaded, SourceLocation},
+    target::Target,
     verify_image,
 };
 
@@ -24,9 +25,6 @@ pub(crate) fn text_offset(value: &str) -> Result<usize, String> {
         None => value.parse(),
     }
     .map_err(|_| "--text-offset requires a decimal or 0x-prefixed address")?;
-    if !offset.is_multiple_of(4) {
-        return Err("--text-offset must be aligned to a four-byte ARM64 instruction".into());
-    }
     Ok(offset)
 }
 
@@ -38,13 +36,32 @@ pub(crate) fn symbolize(
     program: &Program,
 ) -> Result<String, String> {
     let image = artifact::read_bytes(path)?;
-    let scoped = linked::scoped_image(&image)?;
-    let bootstrap = scoped.image.evidence.starts_with(b"TRUSS\0\0");
-    let ranges = if bootstrap {
-        native::bootstrap_source_ranges(&image, program, loaded.lock_id, loaded.source_id)?
+    let amd64 = inputs.target == Target::DarwinAmd64;
+    if !amd64 && offset.is_some_and(|offset| !offset.is_multiple_of(4)) {
+        return Err("--text-offset must be aligned to a four-byte ARM64 instruction".into());
+    }
+    let (ranges, text, bootstrap) = if amd64 {
+        // The bootstrap regenerates and verifies its own image. A self-hosted
+        // image needs the function binding of the scoped verifier.
+        let (ranges, text) = native::darwin_amd64_source_ranges(
+            &image,
+            program,
+            loaded.lock_id,
+            loaded.source_id,
+        )?;
+        (ranges, text, true)
     } else {
-        let approved = artifact::approved_scoped_ranges(&scoped, loaded.lock_id, loaded.source_id)?;
-        verify_image::bind_scoped(&scoped.image, program, &approved, &scoped.external_calls)?.ranges
+        let scoped = linked::scoped_image(&image)?;
+        let bootstrap = scoped.image.evidence.starts_with(b"TRUSS\0\0");
+        let ranges = if bootstrap {
+            native::bootstrap_source_ranges(&image, program, loaded.lock_id, loaded.source_id)?
+        } else {
+            let approved =
+                artifact::approved_scoped_ranges(&scoped, loaded.lock_id, loaded.source_id)?;
+            verify_image::bind_scoped(&scoped.image, program, &approved, &scoped.external_calls)?
+                .ranges
+        };
+        (ranges, scoped.image.text.to_vec(), bootstrap)
     };
     let mut selected: Vec<_> = ranges
         .into_iter()
@@ -62,9 +79,10 @@ pub(crate) fn symbolize(
         inputs.function_locations(loaded, program, selected.iter().map(|(id, _)| *id))?;
 
     let mut report = format!(
-        "{{\"schema\":\"truss-source-map-v1\",\"target\":\"{TARGET}\",\
+        "{{\"schema\":\"truss-source-map-v1\",\"target\":\"{}\",\
          \"image_sha256\":\"{}\",\"source_sha256\":\"{}\",\"lock_sha256\":\"{}\",\
          \"address_base\":\"__text\",\"functions\":[",
+        inputs.target.name(),
         sha256(&image),
         loaded.source_id,
         loaded.lock_id,
@@ -95,11 +113,21 @@ pub(crate) fn symbolize(
     for (id, range) in selected {
         let location = &locations[&id];
         let mut approved = None;
-        for at in (range.start + TRAP_MARKER_BYTES..range.end).step_by(4) {
+        let (first, step) = if amd64 {
+            (range.start + AMD64_TRAP_MARKER_BYTES, 1)
+        } else {
+            (range.start + TRAP_MARKER_BYTES, 4)
+        };
+        for at in (first..range.end).step_by(step) {
             if offset.is_some_and(|offset| offset != at) {
                 continue;
             }
-            let Some(span) = trap_source_span(scoped.image.text, at) else {
+            let span = if amd64 {
+                amd64_trap_source_span(&text, at)
+            } else {
+                trap_source_span(&text, at)
+            };
+            let Some(span) = span else {
                 continue;
             };
             let base = if bootstrap { 0 } else { location.name_byte };
@@ -161,6 +189,35 @@ fn trap_source_span(text: &[u8], offset: usize) -> Option<Range<usize>> {
         *position = ((high & IMMEDIATE) << 11) | ((low & IMMEDIATE) >> 5);
     }
     (words.next()? == 0xd4200000).then_some(positions[0] as usize..positions[1] as usize)
+}
+
+// An x86-64 debug trap is three long NOPs that carry the tag and the source
+// extent in their displacements, then UD2 at the stopped address.
+const AMD64_NOP: [u8; 3] = [0x0f, 0x1f, 0x80];
+const AMD64_TRAP_MARKER_BYTES: usize = 21;
+
+pub(crate) fn amd64_trap_marker(start: u32, end: u32) -> [u8; AMD64_TRAP_MARKER_BYTES] {
+    let mut marker = [0; AMD64_TRAP_MARKER_BYTES];
+    for (slot, value) in marker.chunks_exact_mut(7).zip([TRAP_SOURCE_TAG, start, end]) {
+        slot[..3].copy_from_slice(&AMD64_NOP);
+        slot[3..].copy_from_slice(&value.to_le_bytes());
+    }
+    marker
+}
+
+fn amd64_trap_source_span(text: &[u8], offset: usize) -> Option<Range<usize>> {
+    let marker = text.get(offset.checked_sub(AMD64_TRAP_MARKER_BYTES)?..offset)?;
+    if text.get(offset..offset + 2)? != [0x0f, 0x0b] {
+        return None;
+    }
+    let mut values = [0_u32; 3];
+    for (value, slot) in values.iter_mut().zip(marker.chunks_exact(7)) {
+        if slot[..3] != AMD64_NOP {
+            return None;
+        }
+        *value = u32::from_le_bytes(slot[3..].try_into().unwrap());
+    }
+    (values[0] == TRAP_SOURCE_TAG).then_some(values[1] as usize..values[2] as usize)
 }
 
 fn write_trap(

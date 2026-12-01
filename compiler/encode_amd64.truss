@@ -32,7 +32,7 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
     }
     let mutable no_output: [UInt8; 1] = [0]
     let mutable no_calls: [Amd64ElfCall; 1] = [Amd64ElfCall { offset: 0, target: 0 }]
-    let mutable out = Amd64Encoder { position: 0, writing: false, exhausted: false }
+    let mutable out = Amd64Encoder { position: 0, writing: false, exhausted: false, trap_span: 0 }
     let mutable entries: UnsignedWord = 0
     let mutable function_slots: UnsignedWord = 0
     let mutable calls: UnsignedWord = 0
@@ -77,8 +77,14 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
             let operands = Amd64ConcurrencyOperands { operation: operation, first: first, second: second, third: third }
             amd64_concurrency_emit(&mutable no_output, &mutable out, &mutable no_calls, &mutable sites, hosts, &operands)
             calls = calls + sites.next
-        } else if amd64_emit_record(&mutable no_output, &mutable out, operation, first, second, third, locals) == false {
-            return invalid
+        } else {
+            // A debug build carries the source extent of checked arithmetic.
+            let span = if operation >= 20 and operation <= 24 { third } else { 0 }
+            out.trap_span = span
+            let emitted = amd64_emit_record(&mutable no_output, &mutable out, operation, first, second,
+                if span != 0 { 0 } else { third }, locals)
+            out.trap_span = 0
+            if emitted == false { return invalid }
         }
         if operation != 7 { previous = operation }
         at = at + 4
@@ -113,7 +119,7 @@ function amd64_encode(
     let profile = if host_starts.len == AMD64_HOST_SLOTS { 0 } else { host_starts[0] }
     let mutable no_hosts: [UInt8; 1] = [0]
     let mutable at: UnsignedWord = 0
-    let mutable out = Amd64Encoder { position: 0, writing: true, exhausted: false }
+    let mutable out = Amd64Encoder { position: 0, writing: true, exhausted: false, trap_span: 0 }
     let mutable entry: UnsignedWord = 0
     let mutable sites = Amd64ConcurrencyCalls { functions: functions.len, next: 0, darwin: profile == AMD64_DARWIN_PROFILE }
     let mutable branch: UnsignedWord = 0
@@ -157,7 +163,14 @@ function amd64_encode(
             if amd64_concurrency_callback_operation(operation) and first >= functions.len { return false }
             let operands = Amd64ConcurrencyOperands { operation: operation, first: first, second: second, third: third }
             amd64_concurrency_emit(code, &mutable out, calls, &mutable sites, &mutable no_hosts, &operands)
-        } else if amd64_emit_record(code, &mutable out, operation, first, second, third, locals) == false { return false }
+        } else {
+            let span = if operation >= 20 and operation <= 24 { third } else { 0 }
+            out.trap_span = span
+            let emitted = amd64_emit_record(code, &mutable out, operation, first, second,
+                if span != 0 { 0 } else { third }, locals)
+            out.trap_span = 0
+            if emitted == false { return false }
+        }
         at = at + 4
     }
     if words[words.len - 4] == 7 { amd64_put(code, &mutable out, 2, AMD64_UD2) }

@@ -180,8 +180,8 @@ function compiler_command(argc: UnsignedWord) -> UInt8 imports Storage = Memory 
         index = index + 1
     }
     if action == PACKAGE_CALLER_OBJECT and destination[0] == 0 { return compiler_usage() }
-    if triple != Arm64DarwinTarget and debug_traps {
-        compiler_error_text(&"truss: only ARM64 macOS packages support --debug-traps\n")
+    if triple != Arm64DarwinTarget and triple != Amd64DarwinTarget and debug_traps {
+        compiler_error_text(&"truss: only macOS packages support --debug-traps\n")
         return 1
     }
     let target = package_target_mode(triple, locked)
@@ -950,7 +950,7 @@ function compile_resolved_source(
         metadata[caller_mode] = CALLER_STUB_SELECTED
     } else if state[6] == PACKAGE_CALLER_OBJECT { metadata[caller_mode] = CALLER_STUB_ALL };
     let native = state[RESOLUTION_NATIVE_OPTIONS]
-    let symbols = if native == RESOLUTION_DARWIN_DEBUG { 2 }
+    let symbols = if native == RESOLUTION_DARWIN_DEBUG or native == RESOLUTION_AMD64_DARWIN_DEBUG { 2 }
         else if state[6] == PACKAGE_BUILD or state[6] == PACKAGE_RUN or state[6] == PACKAGE_PROOF_BUILD { 1 } else { 0 }
     metadata[cache + 5] = symbols + package_elf_profile(native)
     metadata[cache] = state[8]

@@ -26,7 +26,7 @@ function amd64_integer_guard(
         amd64_put(code, out, 2, 15 + 256 * (128 + failure)) // jcc rel32 on failure
         amd64_put(code, out, 4, amd64_elf_rel32(out.position + 4, target))
     } else {
-        amd64_put(code, out, 4, 112 + success + 512 + 65536 * AMD64_UD2) // jcc over ud2
+        amd64_trap_unless(code, out, success)
     };
 }
 
@@ -213,7 +213,7 @@ function amd64_checked_integer(
     // Size the shared body with the checked branch encoding before emitting
     // its error targets. All guards run after consuming the input operands.
     let mutable no_output: [UInt8; 1] = [0]
-    let mutable size = Amd64Encoder { position: 0, writing: false, exhausted: false }
+    let mutable size = Amd64Encoder { position: 0, writing: false, exhausted: false, trap_span: 0 }
     let pending = Amd64IntegerFailures { typed: true, range: 0, zero: 0 }
     amd64_integer_body(&mutable no_output, &mutable size, operation, ty, source, &pending)
     let failure = out.position + size.position + 4
