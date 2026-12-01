@@ -46,8 +46,10 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
         let first = words[at + 1]
         let second = words[at + 2]
         let third = words[at + 3]
+        // A caller object keeps the entry of a released body as one trap.
+        let stub = operation == 1 and at + 4 < length and words[at + 4] == NATIVE_PROVIDER_STUB
         if operation == 1 {
-            if at != 0 and previous != 2 and previous != 13 { return invalid }
+            if at != 0 and previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
             if at != 0 and words[at - 4] == 7 { amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2) }
             entries = entries + 1
             locals = second
@@ -62,7 +64,12 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
             if first >= label_slots { label_slots = first + 1 }
             if operation != 7 { branches = branches + 1 }
         }
-        if amd64_host_record(operation) {
+        if stub {
+            if second != 0 or third != 0 { return invalid }
+        } else if operation == NATIVE_PROVIDER_STUB {
+            if at == 0 or words[at - 4] != 1 or first != 0 or second != 0 or third != 0 { return invalid }
+            amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2)
+        } else if amd64_host_record(operation) {
             let host = amd64_host_site(words, at, profile)
             if host.slot == 0 { return invalid }
             hosts[host.slot] = 1
@@ -89,7 +96,7 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
         if operation != 7 { previous = operation }
         at = at + 4
     }
-    if previous != 2 and previous != 13 { return invalid }
+    if previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
     if words[length - 4] == 7 { amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2) }
     if out.exhausted { return invalid }
     Amd64ProgramSize { code: out.position, entries: entries, function_slots: function_slots,
@@ -149,7 +156,11 @@ function amd64_encode(
             branches[branch + 1] = first
             branch = branch + 2
         }
-        if operation == 10 {
+        if operation == 1 and at + 4 < words.len and words[at + 4] == NATIVE_PROVIDER_STUB {
+            // The stub record that follows emits the whole body.
+        } else if operation == NATIVE_PROVIDER_STUB {
+            amd64_put(code, &mutable out, 2, AMD64_UD2)
+        } else if operation == 10 {
             let site = amd64_call(code, &mutable out, second, third)
             calls[sites.next] = Amd64ElfCall { offset: site, target: first }
             sites.next = sites.next + 1

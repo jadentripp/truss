@@ -375,6 +375,8 @@ truss-bootstrap link-providers "$consumer" --compiler "$self_hosted" \
 
 The bootstrap's `prove-caller` and `check-caller` include erased declarations, direct-call mappings, and erased model arguments in the portable caller evidence. The bootstrap reconstructs those steps from the approved source and checks them before replaying the caller certificates. Existing step encodings retain their original representation. Use the self-hosted compiler's `check --replay-only` or `build --replay-only` with its own source proof receipt.
 
+The provider evidence commands default to ARM64 macOS. Pass `--target x86_64-apple-darwin` to each command for x86-64 macOS evidence, which uses `package.x86_64-apple-darwin.lock` for the approved realizations.
+
 During `link-providers`, the bootstrap invokes the self-hosted compiler's `caller-object <package> -o <path>` command to produce caller code with placeholder provider bodies. The linker checks those placeholders and fills in the verified bodies from the releases.
 
 The hash of an artifact identifies its bytes. Consult the approval record for the caller or provider to determine which pin to trust.

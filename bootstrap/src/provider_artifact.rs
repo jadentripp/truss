@@ -22,9 +22,10 @@ use crate::{
     ir::{CALL_PARAMETER_LIMIT, CALL_WORD_LIMIT, Function, MAX_AGGREGATE_WORDS, Program, Ty},
     linked_probe, native,
     native_validate::LinkedCall,
-    package::{Coordinate, Inputs, Loaded, Snapshot, TARGET},
+    package::{Coordinate, Inputs, Loaded, Snapshot},
     proof,
     proof_cache::Cache,
+    target::Target,
     verify_image::{self, BodyTarget},
 };
 
@@ -85,6 +86,8 @@ struct CallAbi {
 enum AbiRevision {
     Registers = 1,
     StackAndIndirect = 2,
+    // The private x86-64 convention: argument words in operand slots.
+    OperandSlots = 3,
 }
 
 impl AbiRevision {
@@ -92,6 +95,7 @@ impl AbiRevision {
         match bytes.take(1)? {
             [1] => Ok(Self::Registers),
             [2] => Ok(Self::StackAndIndirect),
+            [3] => Ok(Self::OperandSlots),
             _ => Err("unsupported provider call ABI revision".into()),
         }
     }
@@ -265,23 +269,24 @@ enum NativeEvidence<'a> {
 pub fn execute(command: &str, args: Vec<OsString>) -> Result<ExitCode, String> {
     let mut options = Options::parse(args)?;
     let root = options.root.take().unwrap_or_else(|| PathBuf::from("."));
+    let target = options.take_target()?;
     match command {
         "publish-provider" => {
             let image = options.take_path("--image")?;
             let output = options.take_path("--output")?;
             let heap = std::mem::take(&mut options.heap);
             options.finish()?;
-            publish(&root, &image, &output, heap)?;
+            publish(&root, &image, &output, heap, target)?;
         }
         "prove-caller" => {
             let output = options.take_path("--output")?;
             options.finish()?;
-            prove_caller(&root, &output)?;
+            prove_caller(&root, &output, target)?;
         }
         "check-caller" => {
             let caller = options.take_pinned("--caller-evidence", "--caller-pin")?;
             options.finish()?;
-            check_source_caller(&root, &caller)?;
+            check_source_caller(&root, &caller, target)?;
         }
         "check-provider" => {
             let (paths, pins) = options.take_releases();
@@ -295,17 +300,24 @@ pub fn execute(command: &str, args: Vec<OsString>) -> Result<ExitCode, String> {
             let caller = options.take_pinned("--caller-evidence", "--caller-pin")?;
             let image = options.take_path("--image")?;
             options.finish()?;
-            check(&root, &release, &caller, &image)?;
+            check(&root, &release, &caller, &image, target)?;
         }
         "lock-providers" => {
             let (paths, pins) = options.take_releases();
             options.finish()?;
             let pins = distinct_pins(pins)?;
-            let releases = Releases::read(paths, &pins)?;
-            let (inputs, _) =
-                Inputs::resolve_link(&root, releases.packages, !releases.heap_reports.is_empty())?;
+            let releases = Releases::read(paths, &pins, target)?;
+            let (inputs, _) = Inputs::resolve_link(
+                &root,
+                releases.packages,
+                !releases.heap_reports.is_empty(),
+                target,
+            )?;
             let lock = inputs.native_lock(&pins);
-            native::atomic_write(&inputs.root.join("package.lock"), lock.as_bytes())?;
+            native::atomic_write(
+                &inputs.root.join(target.lock_name(false)),
+                lock.as_bytes(),
+            )?;
         }
         "link-providers" => {
             let paths = options.take_approved_releases(command)?;
@@ -315,7 +327,9 @@ pub fn execute(command: &str, args: Vec<OsString>) -> Result<ExitCode, String> {
             let probe = options.take_probe()?;
             let audits = options.take_audits()?;
             options.finish()?;
-            link_providers(&root, paths, &caller, &compiler, &output, probe, &audits)?;
+            link_providers(
+                &root, paths, &caller, &compiler, &output, probe, &audits, target,
+            )?;
         }
         "check-linked-providers" => {
             let paths = options.take_approved_releases(command)?;
@@ -324,7 +338,7 @@ pub fn execute(command: &str, args: Vec<OsString>) -> Result<ExitCode, String> {
             let probe = options.take_probe()?;
             let audits = options.take_audits()?;
             options.finish()?;
-            let consumer = Consumer::load(&root, paths, &caller)?;
+            let consumer = Consumer::load(&root, paths, &caller, target)?;
             let bytes = artifact::read_bytes(&image)?;
             println!("{}", consumer.report(&bytes, &caller, probe, &audits)?);
         }
@@ -333,8 +347,14 @@ pub fn execute(command: &str, args: Vec<OsString>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn publish(root: &Path, image: &Path, output: &Path, heap: bool) -> Result<(), String> {
-    let inputs = Inputs::resolve(root)?;
+fn publish(
+    root: &Path,
+    image: &Path,
+    output: &Path,
+    heap: bool,
+    target: Target,
+) -> Result<(), String> {
+    let inputs = Inputs::resolve_with_overrides(root, &[], target)?;
     let (loaded, program) = checked_program(&inputs, None)?;
     let mut cache = Cache::default();
     proof::verify_providers(&program, &mut cache)
@@ -351,18 +371,35 @@ fn publish(root: &Path, image: &Path, output: &Path, heap: bool) -> Result<(), S
             .snapshots()
             .map(|(coordinate, snapshot)| (coordinate.clone(), snapshot))
             .collect();
-        let evidence = probe.check(&packages, &certificates, None)?;
+        let evidence = probe.check(&packages, &certificates, None, target)?;
         (evidence.bodies, Some((probe, evidence.report)))
     } else {
         replay_providers(&program, &certificates)?;
         proof::verify_caller(&program, &mut Cache::default())
             .map_err(|error| format!("caller verification failed: {error}"))?;
-        let checked =
-            artifact::verify_program_bytes(&image, &program, loaded.lock_id, loaded.source_id)?;
-        (
-            normalized_pure_bodies(&checked, &program, &loaded, OperationKeys::Specialized)?,
-            None,
-        )
+        let bodies = if target == Target::DarwinAmd64 {
+            let checked = verify_image::amd64::check_program_bytes(
+                &image,
+                &program,
+                loaded.lock_id,
+                loaded.source_id,
+            )?;
+            normalized_amd64_bodies(
+                &checked.image,
+                &verify_image::amd64::Bound {
+                    linked: checked.linked,
+                    adapters: BTreeMap::new(),
+                },
+                &program,
+                &loaded,
+                OperationKeys::Specialized,
+            )?
+        } else {
+            let checked =
+                artifact::verify_program_bytes(&image, &program, loaded.lock_id, loaded.source_id)?;
+            normalized_pure_bodies(&checked, &program, &loaded, OperationKeys::Specialized)?
+        };
+        (bodies, None)
     };
     let specialized = bodies
         .keys()
@@ -372,13 +409,18 @@ fn publish(root: &Path, image: &Path, output: &Path, heap: bool) -> Result<(), S
     } else {
         OperationKeys::Legacy
     };
-    let mut bytes = Encoder::new(match (heap, specialized) {
-        (false, false) => PROVIDER_MAGIC,
-        (true, false) => HEAP_PROVIDER_MAGIC,
-        (false, true) => SPECIALIZED_PROVIDER_MAGIC,
-        (true, true) => SPECIALIZED_HEAP_MAGIC,
-    });
-    let revision = if bodies
+    let mut bytes = Encoder::new(
+        match (heap, specialized) {
+            (false, false) => PROVIDER_MAGIC,
+            (true, false) => HEAP_PROVIDER_MAGIC,
+            (false, true) => SPECIALIZED_PROVIDER_MAGIC,
+            (true, true) => SPECIALIZED_HEAP_MAGIC,
+        },
+        target,
+    );
+    let revision = if target == Target::DarwinAmd64 {
+        AbiRevision::OperandSlots
+    } else if bodies
         .values()
         .filter_map(|body| body.abi.as_ref())
         .any(|abi| abi.revision() == AbiRevision::StackAndIndirect)
@@ -422,7 +464,14 @@ fn publish(root: &Path, image: &Path, output: &Path, heap: bool) -> Result<(), S
                 }
                 Destination::Import(import) => {
                     bytes.append(&[2])?;
-                    bytes.field(import.symbol().ok_or("invalid provider import")?.as_bytes())?;
+                    // An x86-64 body reaches the audited adapter of the
+                    // operation, which the release names.
+                    let name = if revision == AbiRevision::OperandSlots {
+                        import.name()
+                    } else {
+                        import.symbol().ok_or("invalid provider import")?
+                    };
+                    bytes.field(name.as_bytes())?;
                 }
             }
         }
@@ -455,8 +504,8 @@ fn caller_magic(caller: &[u8]) -> &'static [u8; 8] {
     }
 }
 
-fn prove_caller(root: &Path, output: &Path) -> Result<(), String> {
-    let inputs = Inputs::resolve(root)?;
+fn prove_caller(root: &Path, output: &Path, target: Target) -> Result<(), String> {
+    let inputs = Inputs::resolve_with_overrides(root, &[], target)?;
     let mut steps = Vec::new();
     let (loaded, program) = checked_program(&inputs, Some(&mut steps))?;
     proof::verify_providers(&program, &mut Cache::default())
@@ -474,7 +523,7 @@ fn prove_caller(root: &Path, output: &Path) -> Result<(), String> {
     } else {
         CALLER_MAGIC
     };
-    let mut bytes = Encoder::new(magic);
+    let mut bytes = Encoder::new(magic, target);
     bytes.digest(loaded.source_id)?;
     bytes.digest(inputs.caller_contract_id())?;
     bytes.field(&certificates)?;
@@ -482,8 +531,8 @@ fn prove_caller(root: &Path, output: &Path) -> Result<(), String> {
     write_evidence(output, &bytes.0, "caller-sha256")
 }
 
-fn check_source_caller(root: &Path, caller: &[u8]) -> Result<(), String> {
-    let inputs = Inputs::resolve(root)?;
+fn check_source_caller(root: &Path, caller: &[u8], target: Target) -> Result<(), String> {
+    let inputs = Inputs::resolve_with_overrides(root, &[], target)?;
     let mut steps = Vec::new();
     let (loaded, program) = checked_program(
         &inputs,
@@ -505,11 +554,17 @@ fn check_source_caller(root: &Path, caller: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn check(root: &Path, release: &[u8], caller: &[u8], image: &Path) -> Result<(), String> {
+fn check(
+    root: &Path,
+    release: &[u8],
+    caller: &[u8],
+    image: &Path,
+    target: Target,
+) -> Result<(), String> {
     let release_id = sha256(release);
-    let release = Release::decode(release)?;
-    let heap = release.verify_heap_probe()?;
-    let inputs = Inputs::resolve_release(root, release.packages)?;
+    let release = Release::decode(release, target)?;
+    let heap = release.verify_heap_probe(target)?;
+    let inputs = Inputs::resolve_release(root, release.packages, target)?;
     let mut steps = Vec::new();
     let (loaded, program) = checked_program(
         &inputs,
@@ -520,7 +575,52 @@ fn check(root: &Path, release: &[u8], caller: &[u8], image: &Path) -> Result<(),
     let caller_id = sha256(caller);
 
     let image = read_input(image)?;
-    let report = if let Some(evidence) = heap {
+    let report = if target == Target::DarwinAmd64 {
+        let (actual, report) = if heap.is_some() {
+            let checked = verify_image::amd64::check_heap_bytes(
+                &image,
+                &program,
+                loaded.lock_id,
+                loaded.source_id,
+            )?;
+            let bodies = normalized_amd64_bodies(
+                &checked.image,
+                &checked.bound,
+                &program,
+                &loaded,
+                OperationKeys::Specialized,
+            )?;
+            (bodies, checked.report)
+        } else {
+            let checked = verify_image::amd64::check_program_bytes(
+                &image,
+                &program,
+                loaded.lock_id,
+                loaded.source_id,
+            )?;
+            let bound = verify_image::amd64::Bound {
+                linked: checked.linked,
+                adapters: BTreeMap::new(),
+            };
+            let bodies = normalized_amd64_bodies(
+                &checked.image,
+                &bound,
+                &program,
+                &loaded,
+                OperationKeys::Specialized,
+            )?;
+            (bodies, checked.report)
+        };
+        let expected = match (&heap, &release.native) {
+            (Some(evidence), _) => &evidence.bodies,
+            (None, NativeEvidence::Relocatable { bodies, .. }) => bodies,
+            (None, NativeEvidence::Exact(_)) => {
+                return Err("x86-64 releases carry relocatable provider bodies".into());
+            }
+        };
+        check_body_subset(&actual, expected)?;
+        report
+    } else if let Some(evidence) = heap {
         let checked = verify_image::native_host::check_heap_bytes(
             &image,
             &program,
@@ -553,7 +653,7 @@ fn check_caller(
 ) -> Result<(), String> {
     let magic = caller_magic(caller);
     let versioned = magic != LEGACY_CALLER_MAGIC;
-    let mut caller = Decoder::new(caller, magic)?;
+    let mut caller = Decoder::new(caller, magic, inputs.target)?;
     let source = caller.digest()?;
     let contracts = caller.digest()?;
     let caller_certificates = caller.field(WIRE_COUNT_MAX)?;
@@ -590,8 +690,13 @@ struct Consumer {
 }
 
 impl Consumer {
-    fn load(root: &Path, paths: Vec<PathBuf>, caller: &[u8]) -> Result<Self, String> {
-        let pins = Inputs::approved_realizations(root)?;
+    fn load(
+        root: &Path,
+        paths: Vec<PathBuf>,
+        caller: &[u8],
+        target: Target,
+    ) -> Result<Self, String> {
+        let pins = Inputs::approved_realizations(root, target)?;
         let Releases {
             packages,
             bodies,
@@ -599,9 +704,10 @@ impl Consumer {
             heap_reports,
             stubs,
             heap_checked,
-        } = Releases::read(paths, &pins)?;
+        } = Releases::read(paths, &pins, target)?;
         let released_packages: BTreeSet<_> = packages.keys().cloned().collect();
-        let (inputs, used_local) = Inputs::resolve_link(root, packages, !heap_reports.is_empty())?;
+        let (inputs, used_local) =
+            Inputs::resolve_link(root, packages, !heap_reports.is_empty(), target)?;
         let mut steps = Vec::new();
         let (loaded, program) = check_loaded(
             inputs.load_checked_native_lock(&pins)?,
@@ -672,6 +778,7 @@ impl Consumer {
         probe: Option<(String, linked_probe::Probe)>,
         audits: &link::Audits,
     ) -> Result<String, String> {
+        let target = self.inputs.target;
         let report = link::check(
             image,
             &self.loaded,
@@ -679,6 +786,7 @@ impl Consumer {
             &self.bodies,
             self.mode(),
             audits,
+            target,
         )?;
         let mut display = String::new();
         for pin in &self.pins {
@@ -686,7 +794,12 @@ impl Consumer {
         }
         write!(display, "caller-sha256 {}\n{report}", sha256(caller)).unwrap();
         if let Some((name, probe)) = probe {
-            let report = linked_probe::verify_bytes(
+            let verify = if target == Target::DarwinAmd64 {
+                verify_image::amd64::probe::verify_bytes
+            } else {
+                linked_probe::verify_bytes
+            };
+            let report = verify(
                 image,
                 &self.program,
                 self.loaded.lock_id,
@@ -715,8 +828,9 @@ fn link_providers(
     output: &Path,
     probe: Option<(String, linked_probe::Probe)>,
     audits: &link::Audits,
+    target: Target,
 ) -> Result<(), String> {
-    let consumer = Consumer::load(root, paths, caller)?;
+    let consumer = Consumer::load(root, paths, caller, target)?;
     let stage = native::Stage::near(output)?;
     let staged_package = stage.path().join("caller");
     let staged_object = stage.path().join("caller.object");
@@ -726,6 +840,7 @@ fn link_providers(
         .env_clear()
         .env("PATH", "/nonexistent")
         .arg("caller-object")
+        .args((target != Target::DarwinArm64).then_some(["--target", target.name()]).into_iter().flatten())
         .arg(&staged_package)
         .arg("-o")
         .arg(&staged_object);
@@ -758,6 +873,7 @@ fn link_providers(
         &consumer.program,
         &consumer.bodies,
         mode,
+        target,
     )?;
     let report = consumer.report(&image, caller, probe, audits)?;
     native::install_image(&image, output)?;
@@ -788,7 +904,7 @@ fn check_loaded(loaded: Loaded, steps: Option<&mut Vec<u8>>) -> Result<(Loaded, 
 }
 
 impl<'a> Release<'a> {
-    fn decode(bytes: &'a [u8]) -> Result<Self, String> {
+    fn decode(bytes: &'a [u8], target: Target) -> Result<Self, String> {
         let exact = bytes.starts_with(EXACT_MAGIC);
         let heap =
             bytes.starts_with(HEAP_PROVIDER_MAGIC) || bytes.starts_with(SPECIALIZED_HEAP_MAGIC);
@@ -813,10 +929,14 @@ impl<'a> Release<'a> {
         } else {
             LEGACY_PROVIDER_MAGIC
         };
-        let mut release = Decoder::new(bytes, header)?;
+        let mut release = Decoder::new(bytes, header, target)?;
         let abi = versioned
             .then(|| AbiRevision::decode(&mut release))
             .transpose()?;
+        // Each macOS target has its own body encoding and call convention.
+        if (abi == Some(AbiRevision::OperandSlots)) != (target == Target::DarwinAmd64) {
+            return Err("provider release call ABI differs from its target".into());
+        }
         let packages = release.ordered(WIRE_COUNT_MAX, |release| {
             let coordinate = (release.string()?.to_owned(), release.string()?.to_owned());
             Ok((coordinate, release.snapshot()?))
@@ -840,7 +960,7 @@ impl<'a> Release<'a> {
         })
     }
 
-    fn verify_heap_probe(&self) -> Result<Option<ReplayedHeap>, String> {
+    fn verify_heap_probe(&self, target: Target) -> Result<Option<ReplayedHeap>, String> {
         let Some(probe) = &self.heap_probe else {
             return Ok(None);
         };
@@ -848,7 +968,12 @@ impl<'a> Release<'a> {
             return Err("heap release lacks relocatable provider bodies".into());
         };
         probe
-            .check(&self.packages, self.certificates, Some((bodies, *keys)))
+            .check(
+                &self.packages,
+                self.certificates,
+                Some((bodies, *keys)),
+                target,
+            )
             .map(Some)
     }
 }
@@ -859,34 +984,69 @@ impl HeapProbe<'_> {
         packages: &BTreeMap<Coordinate, Snapshot>,
         certificates: &[u8],
         expected: Option<(&BTreeMap<Operation, Body>, OperationKeys)>,
+        target: Target,
     ) -> Result<ReplayedHeap, String> {
-        let (loaded, program) =
-            check_loaded(Inputs::load_release_probe(&self.root, packages)?, None)?;
+        let (loaded, program) = check_loaded(
+            Inputs::load_release_probe(&self.root, packages, target)?,
+            None,
+        )?;
         replay_providers(&program, certificates)?;
         proof::verify_caller(&program, &mut Cache::default())
             .map_err(|error| format!("heap probe source verification failed: {error}"))?;
-        let checked = verify_image::native_host::check_heap_bytes(
-            self.image,
-            &program,
-            loaded.lock_id,
-            loaded.source_id,
-        )?;
-        for &id in checked.linked.ranges.keys() {
+        // The bodies under a key spelling, the functions that the probe
+        // bound and executed, and its report.
+        type Bodies<'b> = Box<dyn Fn(OperationKeys) -> Result<BTreeMap<Operation, Body>, String> + 'b>;
+        let (normalized, reached, executed, report): (Bodies<'_>, Vec<usize>, BTreeSet<usize>, String) =
+            if target == Target::DarwinAmd64 {
+                let checked = verify_image::amd64::check_heap_bytes(
+                    self.image,
+                    &program,
+                    loaded.lock_id,
+                    loaded.source_id,
+                )?;
+                let reached = checked.bound.linked.ranges.keys().copied().collect();
+                let (executed, report) = (checked.executed.clone(), checked.report.clone());
+                let (program, loaded) = (&program, &loaded);
+                (
+                    Box::new(move |keys| {
+                        normalized_amd64_bodies(&checked.image, &checked.bound, program, loaded, keys)
+                    }),
+                    reached,
+                    executed,
+                    report,
+                )
+            } else {
+                let checked = verify_image::native_host::check_heap_bytes(
+                    self.image,
+                    &program,
+                    loaded.lock_id,
+                    loaded.source_id,
+                )?;
+                let reached = checked.linked.ranges.keys().copied().collect();
+                let (executed, report) = (checked.executed.clone(), checked.report.clone());
+                let (program, loaded) = (&program, &loaded);
+                (
+                    Box::new(move |keys| normalized_heap_bodies(&checked, program, loaded, keys)),
+                    reached,
+                    executed,
+                    report,
+                )
+            };
+        for id in reached {
             let function = &program.functions[id];
-            if function.representation_scope.is_some() && !checked.executed.contains(&id) {
+            if function.representation_scope.is_some() && !executed.contains(&id) {
                 return Err(format!(
                     "heap probe does not reach provider function {}",
                     function.name
                 ));
             }
         }
-        let bodies =
-            normalized_heap_bodies(&checked, &program, &loaded, OperationKeys::Specialized)?;
+        let bodies = normalized(OperationKeys::Specialized)?;
         if let Some((expected, keys)) = expected {
             // Version 4 includes the checked publisher. Check the published
             // legacy keys there before reusing the reconstructed typed keys.
             let matches = if keys == OperationKeys::Legacy {
-                normalized_heap_bodies(&checked, &program, &loaded, keys)? == *expected
+                normalized(keys)? == *expected
             } else {
                 bodies == *expected
             };
@@ -900,16 +1060,17 @@ impl HeapProbe<'_> {
             .filter(|binding| binding.declaring.is_none())
             .map(|binding| binding.provider_scope.clone())
             .collect();
+        drop(normalized);
         Ok(ReplayedHeap {
             bodies,
             providers,
-            report: checked.report,
+            report,
         })
     }
 }
 
 impl Releases {
-    fn read(paths: Vec<PathBuf>, pins: &BTreeSet<String>) -> Result<Self, String> {
+    fn read(paths: Vec<PathBuf>, pins: &BTreeSet<String>, target: Target) -> Result<Self, String> {
         if paths.is_empty() || paths.len() != pins.len() {
             return Err("supply each approved provider release once".into());
         }
@@ -935,8 +1096,8 @@ impl Releases {
         let mut stubs = BTreeSet::new();
         let mut heap_checked = BTreeSet::new();
         for (pin, bytes) in approved {
-            let release = Release::decode(&bytes)?;
-            let heap = release.verify_heap_probe()?;
+            let release = Release::decode(&bytes, target)?;
+            let heap = release.verify_heap_probe(target)?;
             let NativeEvidence::Relocatable {
                 bodies: encoded,
                 keys,
@@ -1188,6 +1349,39 @@ impl NativeEvidence<'_> {
                 .try_reserve_exact(input.len())
                 .map_err(|_| "could not allocate provider instructions")?;
             instructions.extend_from_slice(input);
+            if revision == Some(AbiRevision::OperandSlots) {
+                // An x86-64 relocation is the displacement of a call rel32.
+                const CALL: [u8; 5] = [0xe8, 0, 0, 0, 0];
+                if instructions.len() < CALL.len() {
+                    return Err("invalid provider instruction length".into());
+                }
+                let relocations = bytes.ordered(instructions.len() / CALL.len(), |bytes| {
+                    let offset = bytes.count(instructions.len() - CALL.len())?;
+                    let destination = match bytes.take(1)? {
+                        [1] => Destination::Function(Operation::decode(bytes, keys)?),
+                        [2] if heap => {
+                            let name = bytes.string()?;
+                            let import = [Import::MemoryMap, Import::MemoryUnmap]
+                                .into_iter()
+                                .find(|import| import.name() == name)
+                                .ok_or("invalid released heap import")?;
+                            Destination::Import(import)
+                        }
+                        _ => return Err("invalid provider relocation destination".into()),
+                    };
+                    if instructions[offset..offset + CALL.len()] != CALL {
+                        return Err("provider relocation does not name its canonical opcode".into());
+                    }
+                    Ok((offset, destination))
+                })?;
+                let body = Body {
+                    abi,
+                    instructions,
+                    relocations,
+                };
+                link::amd64::check_released_body(&body)?;
+                return Ok((operation, body));
+            }
             if instructions.is_empty() || !instructions.len().is_multiple_of(4) {
                 return Err("invalid provider instruction length".into());
             }
@@ -1313,6 +1507,20 @@ fn normalized_heap_bodies(
     )
 }
 
+fn normalized_amd64_bodies(
+    image: &crate::macho_amd64::SelfHosted<'_>,
+    bound: &verify_image::amd64::Bound,
+    program: &Program,
+    loaded: &Loaded,
+    keys: OperationKeys,
+) -> Result<BTreeMap<Operation, Body>, String> {
+    collect_bodies(bound.linked.ranges.keys().copied(), program, loaded, keys, |id| {
+        link::amd64::normalize(image, bound, id, &program.functions[id], |callee| {
+            Operation::for_body(&program.functions[callee], loaded, keys)
+        })
+    })
+}
+
 fn normalized_bodies(
     text: &[u8],
     ranges: &BTreeMap<usize, Range<usize>>,
@@ -1322,20 +1530,33 @@ fn normalized_bodies(
     loaded: &Loaded,
     keys: OperationKeys,
 ) -> Result<BTreeMap<Operation, Body>, String> {
-    let mut bodies = BTreeMap::new();
-    for (&id, range) in ranges {
-        if program.functions[id].representation_scope.is_none() {
-            continue;
-        }
-        let operation = Operation::for_body(&program.functions[id], loaded, keys)?;
-        let body = Body::normalize(
+    collect_bodies(ranges.keys().copied(), program, loaded, keys, |id| {
+        Body::normalize(
             text,
-            range.clone(),
+            ranges[&id].clone(),
             &program.functions[id],
             &calls[&id],
             imports,
             |callee| Operation::for_body(&program.functions[callee], loaded, keys),
-        )?;
+        )
+    })
+}
+
+// The released form of each bound provider function, by its operation.
+fn collect_bodies(
+    functions: impl Iterator<Item = usize>,
+    program: &Program,
+    loaded: &Loaded,
+    keys: OperationKeys,
+    normalize: impl Fn(usize) -> Result<Body, String>,
+) -> Result<BTreeMap<Operation, Body>, String> {
+    let mut bodies = BTreeMap::new();
+    for id in functions {
+        if program.functions[id].representation_scope.is_none() {
+            continue;
+        }
+        let operation = Operation::for_body(&program.functions[id], loaded, keys)?;
+        let body = normalize(id)?;
         match bodies.entry(operation) {
             Entry::Vacant(entry) => {
                 entry.insert(body);
@@ -1418,6 +1639,17 @@ struct Options {
 }
 
 impl Options {
+    // Provider evidence names the Darwin target of its native bodies.
+    fn take_target(&mut self) -> Result<Target, String> {
+        let Some(name) = self.fields.remove("--target") else {
+            return Ok(Target::DarwinArm64);
+        };
+        match Target::parse(&name) {
+            Some(target @ (Target::DarwinArm64 | Target::DarwinAmd64)) => Ok(target),
+            _ => Err("provider evidence requires a macOS target".into()),
+        }
+    }
+
     fn parse(args: Vec<OsString>) -> Result<Self, String> {
         let mut args = args.into_iter();
         let mut options = Self::default();
@@ -1441,6 +1673,7 @@ impl Options {
                 Some("--stdout-return-frames") => "--stdout-return-frames",
                 Some("--probe-package") => "--probe-package",
                 Some("--probe-image") => "--probe-image",
+                Some("--target") => "--target",
                 Some(flag) if flag.starts_with('-') => {
                     return Err(format!("unknown option {flag}"));
                 }
@@ -1568,9 +1801,9 @@ impl Options {
 struct Encoder(Vec<u8>);
 
 impl Encoder {
-    fn new(magic: &[u8; 8]) -> Self {
+    fn new(magic: &[u8; 8], target: Target) -> Self {
         let mut bytes = Vec::from(*magic);
-        bytes.extend_from_slice(TARGET.as_bytes());
+        bytes.extend_from_slice(target.name().as_bytes());
         Self(bytes)
     }
 
@@ -1618,10 +1851,10 @@ impl Encoder {
 struct Decoder<'a>(&'a [u8]);
 
 impl<'a> Decoder<'a> {
-    fn new(bytes: &'a [u8], magic: &[u8; 8]) -> Result<Self, String> {
+    fn new(bytes: &'a [u8], magic: &[u8; 8], target: Target) -> Result<Self, String> {
         let bytes = bytes.strip_prefix(magic).ok_or("unknown evidence format")?;
         let bytes = bytes
-            .strip_prefix(TARGET.as_bytes())
+            .strip_prefix(target.name().as_bytes())
             .ok_or("unexpected evidence target")?;
         Ok(Self(bytes))
     }
@@ -1700,9 +1933,9 @@ mod tests {
 
     #[test]
     fn provider_release_requires_a_supported_call_abi_revision() {
-        let mut encoded = Encoder::new(PROVIDER_MAGIC);
+        let mut encoded = Encoder::new(PROVIDER_MAGIC, Target::DarwinArm64);
         encoded.append(&[3]).unwrap();
-        let Err(error) = Release::decode(&encoded.0) else {
+        let Err(error) = Release::decode(&encoded.0, Target::DarwinArm64) else {
             panic!("accepted an unknown provider call ABI");
         };
         assert_eq!(error, "unsupported provider call ABI revision");
@@ -1711,17 +1944,17 @@ mod tests {
     #[test]
     fn register_call_abi_checks_widths_when_decoding() {
         for (arguments, result) in [([0, 1], 1), ([4, 5], 1), ([1, 1], 9)] {
-            let mut encoded = Encoder::new(PROVIDER_MAGIC);
+            let mut encoded = Encoder::new(PROVIDER_MAGIC, Target::DarwinArm64);
             encoded.field(&arguments).unwrap();
             encoded.append(&[result]).unwrap();
-            let mut decoded = Decoder::new(&encoded.0, PROVIDER_MAGIC).unwrap();
+            let mut decoded = Decoder::new(&encoded.0, PROVIDER_MAGIC, Target::DarwinArm64).unwrap();
             assert!(CallAbi::decode(&mut decoded, AbiRevision::Registers).is_err());
         }
     }
 
     #[test]
     fn provider_collections_and_fields_exceed_former_release_capacities() {
-        let mut encoded = Encoder::new(PROVIDER_MAGIC);
+        let mut encoded = Encoder::new(PROVIDER_MAGIC, Target::DarwinArm64);
         encoded.count(2048, WIRE_COUNT_MAX).unwrap();
         for index in 0..2048 {
             encoded
@@ -1732,7 +1965,7 @@ mod tests {
         let contents = vec![19; 9 * 1024 * 1024];
         encoded.field(&contents).unwrap();
 
-        let mut decoded = Decoder::new(&encoded.0, PROVIDER_MAGIC).unwrap();
+        let mut decoded = Decoder::new(&encoded.0, PROVIDER_MAGIC, Target::DarwinArm64).unwrap();
         let items = decoded
             .ordered(WIRE_COUNT_MAX, |input| {
                 Ok((input.string()?.to_owned(), input.string()?.to_owned()))
@@ -1746,9 +1979,9 @@ mod tests {
 
     #[test]
     fn forged_collection_counts_are_bounded_by_the_input_extent() {
-        let mut encoded = Encoder::new(PROVIDER_MAGIC);
+        let mut encoded = Encoder::new(PROVIDER_MAGIC, Target::DarwinArm64);
         encoded.count(WIRE_COUNT_MAX, WIRE_COUNT_MAX).unwrap();
-        let mut decoded = Decoder::new(&encoded.0, PROVIDER_MAGIC).unwrap();
+        let mut decoded = Decoder::new(&encoded.0, PROVIDER_MAGIC, Target::DarwinArm64).unwrap();
         let mut visited = false;
         let result: Result<BTreeMap<u8, u8>, _> = decoded.ordered(WIRE_COUNT_MAX, |_| {
             visited = true;

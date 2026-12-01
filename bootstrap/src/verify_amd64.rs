@@ -10,7 +10,7 @@
 #[path = "verify_amd64_host.rs"]
 pub(crate) mod host;
 #[path = "verify_amd64_probe.rs"]
-mod probe;
+pub(crate) mod probe;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -57,6 +57,49 @@ pub(crate) fn decode_function(
 // The private convention returns at most this many words in registers.
 const RESULT_REGISTER_WORDS: usize = 8;
 
+/// The destination of a call in a position-independent function body.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum BodyTarget {
+    Function(usize),
+    Adapter(&'static str),
+}
+
+pub(crate) type NormalizedBody = (Vec<u8>, Vec<(usize, BodyTarget)>);
+
+/// The position-independent bytes of a source-bound function. Its only
+/// relocations are the displacements of its calls, by their offsets.
+pub(crate) fn normalize_body(
+    image: &SelfHosted<'_>,
+    range: Range<usize>,
+    calls: &[LinkedCall],
+    bound: &Bound,
+) -> Result<NormalizedBody, String> {
+    let mut normalized = image
+        .text
+        .get(range.clone())
+        .ok_or("invalid linked function range")?
+        .to_vec();
+    let functions: BTreeMap<_, _> = calls
+        .iter()
+        .map(|call| (range.start + call.offset, call.function))
+        .collect();
+    let mut relocations = Vec::new();
+    for (at, instruction) in decode_function(image.text, &range)? {
+        if !matches!(instruction.kind, Kind::Call(_)) {
+            continue;
+        }
+        let target = match (functions.get(&at), bound.adapters.get(&at)) {
+            (Some(&id), _) => BodyTarget::Function(id),
+            (None, Some(adapter)) => BodyTarget::Adapter(adapter.name),
+            (None, None) => return Err("call has no verified relocation target".into()),
+        };
+        let offset = at - range.start;
+        normalized[offset + 1..offset + 5].fill(0);
+        relocations.push((offset, target));
+    }
+    Ok((normalized, relocations))
+}
+
 pub(crate) struct Bound {
     pub(crate) linked: LinkedFunctions,
     /// Each call that leaves the program text, by the offset of its `call`,
@@ -74,7 +117,29 @@ pub(crate) fn bind_scoped(image: &SelfHosted<'_>, program: &Program) -> Result<B
     bind_graph(image, program, true)
 }
 
+/// Bind a caller object, whose stubbed functions are single traps that a
+/// released provider body replaces.
+pub(crate) fn bind_caller(
+    image: &SelfHosted<'_>,
+    program: &Program,
+    stubs: &BTreeSet<usize>,
+) -> Result<Bound, String> {
+    bind_stubbed(image, program, true, Some(stubs))
+}
+
 fn bind_graph(image: &SelfHosted<'_>, program: &Program, scoped: bool) -> Result<Bound, String> {
+    bind_stubbed(image, program, scoped, None)
+}
+
+// ud2
+const STUB: [u8; 2] = [0x0f, 0x0b];
+
+fn bind_stubbed(
+    image: &SelfHosted<'_>,
+    program: &Program,
+    scoped: bool,
+    stubs: Option<&BTreeSet<usize>>,
+) -> Result<Bound, String> {
     let entries: BTreeMap<_, _> = image
         .functions
         .iter()
@@ -96,6 +161,25 @@ fn bind_graph(image: &SelfHosted<'_>, program: &Program, scoped: bool) -> Result
             .get(id)
             .ok_or("unknown approved function")?;
         let range = bound[&id].clone();
+        if let Some(stubs) = stubs {
+            let stubbed = image.text[range.clone()] == STUB;
+            if stubs.contains(&id) {
+                if !stubbed {
+                    return Err(format!(
+                        "caller object lacks a trap stub for {}",
+                        function.name
+                    ));
+                }
+                calls.insert(id, Vec::new());
+                continue;
+            }
+            if stubbed {
+                return Err(format!(
+                    "caller object unexpectedly stubs {}",
+                    function.name
+                ));
+            }
+        }
         let expected = if scoped {
             let mut sites = Vec::new();
             block_calls(&function.body, &mut sites);
@@ -237,8 +321,18 @@ fn verify_scalar(
     if entry.parameters != 0 || entry.result != crate::ir::Ty::Unsigned(8) {
         return Err("native scalar verification requires main() -> UInt8".into());
     }
+    verify_scalar_scope(image, program, linked, |_| true)
+}
+
+/// Validate the selected functions of a scalar call graph after their callees.
+pub(crate) fn verify_scalar_scope(
+    image: &SelfHosted<'_>,
+    program: &Program,
+    linked: &LinkedFunctions,
+    selected: impl Fn(usize) -> bool,
+) -> Result<(), String> {
     let LinkedFunctions { ranges, calls } = linked;
-    for id in scalar_check_order(ranges, calls, |_| true)? {
+    for id in scalar_check_order(ranges, calls, selected)? {
         let function = &program.functions[id];
         native_validate::validate_composed_amd64(
             function,
@@ -260,6 +354,22 @@ pub(crate) fn verify_program_bytes(
     lock: Digest,
     source: Digest,
 ) -> Result<String, String> {
+    Ok(check_program_bytes(bytes, program, lock, source)?.report)
+}
+
+/// A closed image with the functions that its verification covered.
+pub(crate) struct CheckedProgram<'a> {
+    pub(crate) image: SelfHosted<'a>,
+    pub(crate) linked: LinkedFunctions,
+    pub(crate) report: String,
+}
+
+pub(crate) fn check_program_bytes<'a>(
+    bytes: &'a [u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<CheckedProgram<'a>, String> {
     let image = macho_amd64::self_hosted(bytes, lock, source)?;
     let mut linked = bind(&image, program)?;
     // Every argument word travels in an operand slot. Only a result beyond
@@ -294,7 +404,12 @@ pub(crate) fn verify_program_bytes(
         };
         let scope =
             "import-free entry call graph with scalar inputs satisfying declared preconditions";
-        return Ok(report(&heading, scope, program, &linked.ranges, bytes, lock, source));
+        let report = report(&heading, scope, program, &linked.ranges, bytes, lock, source);
+        return Ok(CheckedProgram {
+            image,
+            linked,
+            report,
+        });
     }
     let executed =
         memory::verify_program_amd64(image.text, program, &linked.ranges, &linked.calls)?;
@@ -323,7 +438,12 @@ pub(crate) fn verify_program_bytes(
         "{}\npremises uninterrupted x86-64 execution and mapped, aligned stack space",
         properties.join(", ")
     );
-    Ok(report(heading, &scope, program, &linked.ranges, bytes, lock, source))
+    let report = report(heading, &scope, program, &linked.ranges, bytes, lock, source);
+    Ok(CheckedProgram {
+        image,
+        linked,
+        report,
+    })
 }
 
 /// Validate each mapping scenario of `main` in a self-hosted image.

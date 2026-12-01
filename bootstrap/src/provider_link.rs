@@ -8,6 +8,9 @@ use std::{
     ops::Range,
 };
 
+#[path = "provider_link_amd64.rs"]
+pub(super) mod amd64;
+
 use truss::digest::Digest;
 
 use crate::{
@@ -18,6 +21,7 @@ use crate::{
     macho_exec,
     native_validate::rotate,
     package::{Coordinate, Loaded},
+    target::Target,
     verify_image::{self, BodyTarget},
 };
 
@@ -64,7 +68,11 @@ pub(super) fn realize(
     program: &Program,
     releases: &BTreeMap<Operation, Body>,
     mode: Mode<'_>,
+    target: Target,
 ) -> Result<Vec<u8>, String> {
+    if target == Target::DarwinAmd64 {
+        return amd64::realize(caller, source_lock, loaded, program, releases, mode);
+    }
     let (scoped, ranges) = artifact::read_scoped_image(caller, source_lock, loaded.source_id)?;
     let stubs: BTreeSet<_> = program
         .functions
@@ -149,7 +157,11 @@ pub(super) fn check(
     releases: &BTreeMap<Operation, Body>,
     mode: Mode<'_>,
     audits: &Audits,
+    target: Target,
 ) -> Result<String, String> {
+    if target == Target::DarwinAmd64 {
+        return amd64::check(bytes, loaded, program, releases, mode, audits);
+    }
     // Check that the final image actually binds the declared destinations.
     // Compare every statically linked provider body, including untaken calls.
     let (scoped, ranges) = artifact::read_scoped_image(bytes, loaded.lock_id, loaded.source_id)?;

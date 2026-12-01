@@ -337,6 +337,45 @@ pub(crate) fn bind_native_lock(
     bound.relink(&evidence)
 }
 
+/// The evidence of a self-hosted image: the loader assumption of each bound
+/// symbol, then the package identities and the function ranges relative to
+/// `__text`.
+pub(crate) fn self_hosted_evidence(
+    lock: truss::digest::Digest,
+    source: truss::digest::Digest,
+    functions: &[std::ops::Range<usize>],
+    symbols: &[&str],
+) -> Result<Vec<u8>, String> {
+    let word = |value: usize| {
+        u32::try_from(value)
+            .map(u32::to_le_bytes)
+            .map_err(|_| String::from("self-hosted evidence exceeds its wire format"))
+    };
+    let mut evidence = b"TRUSSE\0\x01".to_vec();
+    evidence.extend(word(1 + usize::from(!symbols.is_empty()))?);
+    if !symbols.is_empty() {
+        let assumptions: Vec<_> = symbols.iter().map(|symbol| symbol_assumption(symbol)).collect();
+        let size = 4 + assumptions.iter().map(|name| 4 + name.len()).sum::<usize>();
+        evidence.extend(word(1)?);
+        evidence.extend(word(size)?);
+        evidence.extend(word(assumptions.len())?);
+        for name in assumptions {
+            evidence.extend(word(name.len())?);
+            evidence.extend(name.as_bytes());
+        }
+    }
+    evidence.extend(word(2)?);
+    evidence.extend(word(68 + 8 * functions.len())?);
+    evidence.extend(lock.as_bytes());
+    evidence.extend(source.as_bytes());
+    evidence.extend(word(functions.len())?);
+    for range in functions {
+        evidence.extend(word(range.start)?);
+        evidence.extend(word(range.len())?);
+    }
+    Ok(evidence)
+}
+
 /// Check a sealed self-hosted image against the package identities and the
 /// audited adapters. Its evidence names the lock, the sources, and the
 /// function ranges. Everything after the last function must be a sequence of

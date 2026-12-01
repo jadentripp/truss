@@ -221,26 +221,28 @@ impl Inputs {
     pub fn resolve_release(
         root: &Path,
         snapshots: BTreeMap<Coordinate, Snapshot>,
+        target: Target,
     ) -> Result<Self, String> {
-        Ok(Self::resolve_link(root, snapshots, false)?.0)
+        Ok(Self::resolve_link(root, snapshots, false, target)?.0)
     }
 
     pub(crate) fn resolve_link(
         root: &Path,
         mut snapshots: BTreeMap<Coordinate, Snapshot>,
         allow_local: bool,
+        target: Target,
     ) -> Result<(Self, bool), String> {
         let mut used_local = false;
         let inputs = Self::resolve_with(
             root,
             Workspace::default(),
-            Target::DarwinArm64,
+            target,
             |root, coordinate, _| {
                 if let Some(snapshot) = snapshots.remove(coordinate) {
-                    LocalPackage::from_snapshot(coordinate, snapshot)
+                    LocalPackage::from_snapshot(coordinate, snapshot, target)
                 } else if allow_local {
                     used_local = true;
-                    LocalPackage::load(root, coordinate, Target::DarwinArm64)
+                    LocalPackage::load(root, coordinate, target)
                 } else {
                     let (name, version) = coordinate;
                     Err(format!("release is missing package {name}@{version}"))
@@ -272,19 +274,20 @@ impl Inputs {
     pub(crate) fn load_release_probe(
         probe: &Snapshot,
         packages: &BTreeMap<Coordinate, Snapshot>,
+        target: Target,
     ) -> Result<Loaded, String> {
         let label = PathBuf::from("<released heap probe>");
-        let (selected, sources) = read_snapshot(&label, probe.clone())?;
+        let (selected, sources) = read_snapshot(&label, probe.clone(), target)?;
         let inputs = Self::resolve_manifest(
             label.clone(),
             selected,
             Workspace::default(),
-            Target::DarwinArm64,
+            target,
             |_, key, _| {
                 let snapshot = packages
                     .get(key)
                     .ok_or_else(|| format!("heap probe lacks package {}@{}", key.0, key.1))?;
-                LocalPackage::from_snapshot(key, snapshot.clone())
+                LocalPackage::from_snapshot(key, snapshot.clone(), target)
             },
         )?;
         if inputs.packages.len() != packages.len() {
@@ -641,22 +644,23 @@ impl Inputs {
         self.load_lock(&self.native_lock(realizations), true, None)
     }
 
-    pub fn approved_realizations(root: &Path) -> Result<BTreeSet<String>, String> {
-        let lock = read(&root.join("package.lock"))?;
+    pub fn approved_realizations(root: &Path, target: Target) -> Result<BTreeSet<String>, String> {
+        let name = target.lock_name(false);
+        let lock = read(&root.join(name))?;
         let mut lines = lock.lines();
         if lines.next() != Some(NATIVE_LOCK) {
-            return Err(
-                "package.lock has no approved native realizations; run truss lock-providers".into(),
-            );
+            return Err(format!(
+                "{name} has no approved native realizations; run truss lock-providers"
+            ));
         }
         let mut pins = BTreeSet::new();
         for pin in lines.map_while(|line| line.strip_prefix("realization ")) {
             if !pins.insert(pin.to_owned()) {
-                return Err("package.lock repeats a native realization".into());
+                return Err(format!("{name} repeats a native realization"));
             }
         }
         if pins.is_empty() {
-            return Err("package.lock has no approved native realizations".into());
+            return Err(format!("{name} has no approved native realizations"));
         }
         Ok(pins)
     }
@@ -665,7 +669,7 @@ impl Inputs {
     /// The C1 caller object uses the ordinary source lock for this workspace.
     pub fn stage_caller(&self, destination: &Path) -> Result<(), String> {
         self.root_snapshot()?.write_to(destination)?;
-        write_file(&destination.join("package.lock"), &self.lock)?;
+        write_file(&destination.join(self.target.lock_name(false)), &self.lock)?;
         self.stage_dependencies(destination)
     }
 
@@ -1329,9 +1333,13 @@ impl LocalPackage {
         Ok(package)
     }
 
-    fn from_snapshot((id, version): &Coordinate, snapshot: Snapshot) -> Result<Self, String> {
+    fn from_snapshot(
+        (id, version): &Coordinate,
+        snapshot: Snapshot,
+        target: Target,
+    ) -> Result<Self, String> {
         let label = PathBuf::from(format!("release:{id}@{version}"));
-        let (manifest, sources) = read_snapshot(&label, snapshot)?;
+        let (manifest, sources) = read_snapshot(&label, snapshot, target)?;
         Self::from_manifest(id, manifest, sources, |_| {
             Err("published packages cannot use workspace paths".into())
         })
@@ -1735,10 +1743,11 @@ fn snapshot(manifest: &str, variant: Option<&VariantSelection>, sources: &Source
 fn read_snapshot(
     label: &Path,
     mut snapshot: Snapshot,
+    target: Target,
 ) -> Result<(SelectedManifest, Sources), String> {
     let selector = parse_package(&snapshot.manifest)
         .map_err(|error| format!("{}: {error}", label.display()))?;
-    let manifest = match selected_variant(&selector, Target::DarwinArm64)? {
+    let manifest = match selected_variant(&selector, target)? {
         Some(path) => {
             let directory = label.join(path);
             let prefix = format!("{path}/");

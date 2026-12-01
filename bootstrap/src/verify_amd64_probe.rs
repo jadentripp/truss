@@ -6,19 +6,16 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
-    ops::Range,
 };
 
 use truss::digest::{Digest, sha256};
 
-use super::{Bound, bind_scoped, check_heap_bytes, decode_function};
+use super::{BodyTarget, Bound, NormalizedBody, bind_scoped, check_heap_bytes, normalize_body};
 use crate::{
-    amd64_decode::Kind,
     artifact, core_validate,
     ir::{Function, Program, Ty},
     linked_probe::Probe,
     macho_amd64::{self, SelfHosted},
-    native_validate::LinkedCall,
     package::Inputs,
     proof,
     proof_cache::Cache,
@@ -31,47 +28,7 @@ struct CallGraph<'a, 'text> {
     bound: &'a Bound,
 }
 
-#[derive(PartialEq, Eq)]
-enum BodyTarget {
-    Function(usize),
-    Adapter(&'static str),
-}
-
-// The position-independent bytes of a source-bound function. Its only
-// relocations are the displacements of its calls.
-fn normalize_body(
-    image: &SelfHosted<'_>,
-    range: Range<usize>,
-    calls: &[LinkedCall],
-    bound: &Bound,
-) -> Result<(Vec<u8>, Vec<(usize, BodyTarget)>), String> {
-    let mut normalized = image
-        .text
-        .get(range.clone())
-        .ok_or("invalid linked function range")?
-        .to_vec();
-    let functions: BTreeMap<_, _> = calls
-        .iter()
-        .map(|call| (range.start + call.offset, call.function))
-        .collect();
-    let mut relocations = Vec::new();
-    for (at, instruction) in decode_function(image.text, &range)? {
-        if !matches!(instruction.kind, Kind::Call(_)) {
-            continue;
-        }
-        let target = match (functions.get(&at), bound.adapters.get(&at)) {
-            (Some(&id), _) => BodyTarget::Function(id),
-            (None, Some(adapter)) => BodyTarget::Adapter(adapter.name),
-            (None, None) => return Err("call has no verified relocation target".into()),
-        };
-        let offset = at - range.start;
-        normalized[offset + 1..offset + 5].fill(0);
-        relocations.push((offset, target));
-    }
-    Ok((normalized, relocations))
-}
-
-pub(super) fn verify_bytes(
+pub(crate) fn verify_bytes(
     bytes: &[u8],
     program: &Program,
     lock: Digest,
@@ -156,7 +113,7 @@ impl CallGraph<'_, '_> {
         Ok(id)
     }
 
-    fn normalize(&self, id: usize) -> Result<(Vec<u8>, Vec<(usize, BodyTarget)>), String> {
+    fn normalize(&self, id: usize) -> Result<NormalizedBody, String> {
         normalize_body(
             self.image,
             self.bound.linked.ranges[&id].clone(),

@@ -1090,3 +1090,335 @@ fn amd64_macos_self_hosted_probe_transfers_to_identical_relocated_bodies() {
         "linked probe requires a closed Truss call graph for finish",
     );
 }
+
+// The text range of a function that a source map names.
+fn mapped_function(package: &Path, image: &Path, name: &str) -> std::ops::Range<usize> {
+    let report = success(truss("symbolize", package).arg("--image").arg(image));
+    let report = String::from_utf8(report.stdout).unwrap();
+    let entry = report
+        .split("{\"start\":")
+        .find(|entry| entry.contains(&format!("\"name\":\"{name}\"")))
+        .unwrap_or_else(|| panic!("{name}: {report}"));
+    let (start, rest) = entry.split_once(",\"end\":").unwrap();
+    let (end, _) = rest.split_once(',').unwrap();
+    start.parse().unwrap()..end.parse().unwrap()
+}
+
+#[test]
+fn amd64_macos_self_hosted_caller_objects_stub_provider_bodies() {
+    let fixture = Fixture::new();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let package = fixture.0.join("frame-check");
+    success(
+        Command::new("cp")
+            .arg("-R")
+            .arg(checkout.join("programs/frame-check"))
+            .arg(&package),
+    );
+    let _ = fs::remove_dir_all(package.join("build"));
+    let image = self_hosted_build(&fixture, &package, "frame-check");
+    let built = fixture.0.join("frame-check-native");
+    let object = fixture.0.join("frame-check.object");
+    success(
+        Command::new(stage_one(&fixture))
+            .env("PATH", "/nonexistent")
+            .args(["caller-object", "--target", TARGET])
+            .arg(&package)
+            .arg("-o")
+            .arg(&object),
+    );
+    // The provider operation keeps its entry as one trap, and the caller's
+    // own functions keep their linked bodies.
+    let stub = mapped_function(&package, &object, "read");
+    let body = mapped_function(&package, &built, "read");
+    let caller = fs::read(&object).unwrap();
+    assert_eq!(caller[TEXT + stub.start..TEXT + stub.end], [0x0f, 0x0b]);
+    assert_eq!(stub.start, body.start);
+    assert!(body.len() > stub.len());
+    assert_eq!(image[TEXT + body.start..][..4], PROLOGUE);
+    for name in ["payload_fits", "main"] {
+        let range = mapped_function(&package, &object, name);
+        assert_eq!(range, mapped_function(&package, &built, name), "{name}");
+        assert_eq!(
+            caller[TEXT + range.start..TEXT + range.end],
+            image[TEXT + range.start..TEXT + range.end],
+            "{name}"
+        );
+    }
+}
+
+// A provider package store with one contract and one implementation.
+struct Provider<'a> {
+    contract: &'a str,
+    requirement: &'a str,
+    provider: &'a str,
+    contract_source: &'a str,
+    provider_source: &'a str,
+}
+
+impl Provider<'_> {
+    // A client package of the provider, with or without its dependency store.
+    fn client(&self, root: &Path, name: &str, source: &str, store: bool) {
+        fs::create_dir(root).unwrap();
+        fs::write(
+            root.join("package.truss"),
+            format!(
+                "package \"{name}\" {{\nrequires {} from \"{}\" version \"1.0.0\"\n\
+                 bind {} to provider \"{}\" version \"1.0.0\"\n}}\n",
+                self.contract, self.requirement, self.contract, self.provider
+            ),
+        )
+        .unwrap();
+        fs::write(root.join("main.truss"), source).unwrap();
+        if !store {
+            return;
+        }
+        for (coordinate, source) in [
+            (self.requirement, self.contract_source),
+            (self.provider, self.provider_source),
+        ] {
+            let directory = root.join("packages").join(coordinate).join("1.0.0");
+            fs::create_dir_all(&directory).unwrap();
+            fs::write(
+                directory.join("package.truss"),
+                format!("package \"{coordinate}\" {{}}\n"),
+            )
+            .unwrap();
+            fs::write(directory.join("module.truss"), source).unwrap();
+        }
+        success(truss("lock", root).arg("--offline"));
+    }
+}
+
+fn pin(path: &Path) -> String {
+    let output = success(Command::new("shasum").args(["-a", "256"]).arg(path));
+    String::from_utf8(output.stdout).unwrap()[..64].to_owned()
+}
+
+// Publish a provider release from a probe that the self-hosted compiler
+// builds, and prove the caller of another client of the same provider.
+fn publish_release(
+    fixture: &Fixture,
+    provider: &Provider<'_>,
+    probe: &str,
+    caller: &str,
+    heap: bool,
+) -> (PathBuf, PathBuf) {
+    let publisher = fixture.0.join("publisher");
+    provider.client(&publisher, "probe", probe, true);
+    let image = fixture.0.join("probe-image");
+    fs::write(&image, self_hosted_build(fixture, &publisher, "probe")).unwrap();
+    let release = fixture.0.join("provider.release");
+    let mut publish = truss("publish-provider", &publisher);
+    publish.arg("--image").arg(&image).arg("-o").arg(&release);
+    if heap {
+        publish.arg("--heap");
+    }
+    success(&mut publish);
+    let author = fixture.0.join("author");
+    provider.client(&author, "client", caller, true);
+    let proof = fixture.0.join("caller.proof");
+    success(truss("prove-caller", &author).arg("-o").arg(&proof));
+    (release, proof)
+}
+
+fn link_release(fixture: &Fixture, consumer: &Path, release: &Path, proof: &Path, image: &Path) -> Output {
+    success(
+        truss("lock-providers", consumer)
+            .arg("--artifact")
+            .arg(release)
+            .args(["--pin", &pin(release)]),
+    );
+    truss("link-providers", consumer)
+        .arg("--artifact")
+        .arg(release)
+        .arg("--caller-evidence")
+        .arg(proof)
+        .args(["--caller-pin", &pin(proof)])
+        .arg("--compiler")
+        .arg(stage_one(fixture))
+        .arg("-o")
+        .arg(image)
+        .output()
+        .unwrap()
+}
+
+const ADJUST: Provider<'static> = Provider {
+    contract: "ByteAdjust",
+    requirement: "net/byte-adjust",
+    provider: "charlie/plus-one",
+    contract_source: "contract ByteAdjust {
+    function adjust(value: UInt8) -> UInt8
+        requires value < 255 ensures result == value + 1 terminates
+    function preserve(value: UInt8) -> UInt8 ensures result == value terminates
+}
+",
+    provider_source: "implementation PlusOne of ByteAdjust {
+    function preserve(value: UInt8) -> UInt8 { value }
+    function adjust(value: UInt8) -> UInt8 { preserve(value) + 1 }
+}
+",
+};
+const ADJUST_PROBE: &str = "function main() -> UInt8 imports B = ByteAdjust {
+    if B.adjust(28) == 29 { 0 } else { 1 }
+}
+";
+
+#[test]
+fn amd64_macos_links_a_pinned_release_into_closed_and_hosted_callers() {
+    let fixture = Fixture::new();
+    let hosted = "function main() -> UInt8 imports B = ByteAdjust effects { read_stdin, write_stdout } {
+    if read_byte() != 120 { return 2 }
+    let adjusted = B.adjust(64)
+    proof { assert adjusted == 65 }
+    write_byte(adjusted)
+    write_byte(adjusted)
+    0
+}
+";
+    let (release, proof) = publish_release(&fixture, &ADJUST, ADJUST_PROBE, hosted, false);
+
+    // The publisher's own image replays against its release.
+    let publisher = fixture.0.join("publisher");
+    let closed = fixture.0.join("closed.proof");
+    success(truss("prove-caller", &publisher).arg("-o").arg(&closed));
+    let report = success(
+        truss("check-provider", &publisher)
+            .arg("--artifact")
+            .arg(&release)
+            .args(["--pin", &pin(&release)])
+            .arg("--caller-evidence")
+            .arg(&closed)
+            .args(["--caller-pin", &pin(&closed)])
+            .arg("--image")
+            .arg(fixture.0.join("probe-image")),
+    );
+    let report = String::from_utf8(report.stdout).unwrap();
+    assert!(report.starts_with("replayed provider and caller evidence\n"), "{report}");
+    assert!(report.contains("target x86_64-apple-darwin"), "{report}");
+
+    // A consumer without a dependency store links the released bodies.
+    let consumer = fixture.0.join("consumer");
+    ADJUST.client(&consumer, "client", hosted, false);
+    let image = consumer.join("client-image");
+    let linked = link_release(&fixture, &consumer, &release, &proof, &image);
+    assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
+    let report = String::from_utf8(linked.stdout).unwrap();
+    for line in [
+        "verified linked provider bodies and hosted ABI sites",
+        "verified 3 linked host ABI sites",
+        "resolved 3 adapter sites in the bound call graph, 2 audited adapters in the full image",
+        "assumption darwin.libSystem.getchar.v1",
+        "assumption darwin.libSystem.putchar.v1",
+    ] {
+        assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
+    }
+    assert!(!consumer.join("packages").exists());
+    let run = run_with_input(&image, &consumer, b"x");
+    assert_eq!((run.status.code(), run.stdout.as_slice()), (Some(0), &b"AA"[..]));
+
+    // A linked image whose provider body changed no longer matches its pin.
+    let range = reported_function(&report, "preserve");
+    let bytes = fs::read(&image).unwrap();
+    let changed = consumer.join("changed-image");
+    fs::write(&changed, flipped(&bytes, range.start + 4)).unwrap();
+    let check = |image: &Path| {
+        truss("check-linked-providers", &consumer)
+            .arg("--artifact")
+            .arg(&release)
+            .arg("--caller-evidence")
+            .arg(&proof)
+            .args(["--caller-pin", &pin(&proof)])
+            .arg("--image")
+            .arg(image)
+            .output()
+            .unwrap()
+    };
+    assert!(check(&image).status.success());
+    let rejected = check(&changed);
+    assert!(!rejected.status.success());
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr)
+            .contains("linked code differs from pinned provider operation"),
+        "{}",
+        String::from_utf8_lossy(&rejected.stderr)
+    );
+
+    // An ARM64 command does not read this target's evidence or lock.
+    let arm64 = Command::new(env!("CARGO_BIN_EXE_truss"))
+        .arg("check-linked-providers")
+        .arg(&consumer)
+        .arg("--artifact")
+        .arg(&release)
+        .arg("--caller-evidence")
+        .arg(&proof)
+        .args(["--caller-pin", &pin(&proof)])
+        .arg("--image")
+        .arg(&image)
+        .output()
+        .unwrap();
+    assert!(!arm64.status.success());
+
+    // A release whose body traps instead of returning has another pin, and
+    // its linked image no longer matches the typed core.
+    let mut body = fs::read(&release).unwrap();
+    let returns: Vec<_> = body
+        .windows(3)
+        .enumerate()
+        .filter_map(|(at, bytes)| (bytes == [0x58, 0xc9, 0xc3]).then_some(at)) // pop rax; leave; ret
+        .collect();
+    assert_eq!(returns.len(), 2, "one return for each released body");
+    body[returns[0] + 1..returns[0] + 3].copy_from_slice(&[0x0f, 0x0b]);
+    let bad = fixture.0.join("bad.release");
+    fs::write(&bad, body).unwrap();
+    let rejected = link_release(&fixture, &consumer, &bad, &proof, &consumer.join("bad-image"));
+    assert!(!rejected.status.success());
+    assert!(!consumer.join("bad-image").exists());
+}
+
+#[test]
+fn amd64_macos_replays_a_heap_release_and_links_its_bodies() {
+    let fixture = Fixture::new();
+    let scratch = Provider {
+        contract: "Scratch",
+        requirement: "demo/scratch",
+        provider: "demo/heap-scratch",
+        contract_source: "contract Scratch {
+    function echo(value: UInt8) -> UInt8 effects { host_io }
+}
+",
+        provider_source: "implementation Heap of Scratch {
+    function echo(value: UInt8) -> UInt8 {
+        let mutable cells = match allocate<UInt8>(2) {
+            Success(owner) => owner,
+            Error(_) => { return 0 },
+        }
+        if initialize_next(cells, value) == false { release_storage(cells); return 0 }
+        let stored = cells[0]
+        release_storage(cells)
+        stored
+    }
+}
+",
+    };
+    let client = "function main() -> UInt8 imports S = Scratch effects { host_io } {
+    if S.echo(7) == 7 { 0 } else { 1 }
+}
+";
+    let (release, proof) = publish_release(&fixture, &scratch, client, client, true);
+    let consumer = fixture.0.join("consumer");
+    scratch.client(&consumer, "client", client, false);
+    let image = consumer.join("client-image");
+    let linked = link_release(&fixture, &consumer, &release, &proof, &image);
+    assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
+    let report = String::from_utf8(linked.stdout).unwrap();
+    for line in [
+        "verified 2 closed linked heap scenarios",
+        "scenario all allocations succeed, 1 mapped, 1 released, exit 0",
+        "scenario allocation request 1 fails, 0 mapped, 0 released, exit 1",
+        "replayed publisher heap evidence",
+    ] {
+        assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
+    }
+    assert_eq!(Command::new(&image).status().unwrap().code(), Some(0));
+}
