@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_VERSION = "1.0.0-fixture"
 LINUX_ARM64 = "aarch64-unknown-linux-gnu"
 LINUX_AMD64 = "x86_64-unknown-linux-gnu"
+DARWIN_AMD64 = "x86_64-apple-darwin"
+# Every target but the default names its lock and passes --target.
+NAMED_TARGETS = (LINUX_ARM64, LINUX_AMD64, DARWIN_AMD64)
 AUTHOR_SKILL = "skills/truss-package-author/SKILL.md"
 PUBLISHED_PROOF = Path("library/memory/bytes/package.proof")
 FIXTURE_PROOF = b"fixture\x00evidence\xff"
@@ -74,7 +77,7 @@ fetch_packages() (
     test "$#" -gt 0
     case "$target" in
         {DARWIN_TARGET}) lock=package.lock ;;
-        {LINUX_ARM64}|{LINUX_AMD64}) lock=package.$target.lock ;;
+        {LINUX_ARM64}|{LINUX_AMD64}|{DARWIN_AMD64}) lock=package.$target.lock ;;
         *) exit 2 ;;
     esac
     for package do
@@ -157,9 +160,13 @@ shift 2
 printf '%s %s\\n' "$tool" "$action" >> "$TRUSS_TEST_TRACE"
 lock="$package/package.$TRUSS_TEST_TARGET.lock"
 output="$package/build/$TRUSS_TEST_TARGET"
+case "$TRUSS_TEST_TARGET" in
+    *-apple-darwin) variant=macos ;;
+    *) variant=linux ;;
+esac
 for provider in io/files/local memory/regions/system system/process/system; do
     /usr/bin/grep -Fq "\\\"truss/$provider\\\" version \\\"1.0.0\\\"" "$package/package.truss"
-    test -f "$package/packages/truss/$provider/1.0.0/linux/package.truss"
+    test -f "$package/packages/truss/$provider/1.0.0/$variant/package.truss"
 done
 test ! -e "$package/package.lock"
 case "$tool:$action" in
@@ -244,7 +251,7 @@ class InstallTrussTests(unittest.TestCase):
 
         self.assertEqual(dispatch("check", "pkg"), prepared("check", "pkg"))
         explicit = ("check", "pkg", "--target", "aarch64-apple-darwin")
-        for linux in (LINUX_ARM64, LINUX_AMD64):
+        for linux in NAMED_TARGETS:
             with self.subTest(target=linux):
                 marker.write_text(linux + "\n")
                 self.assertEqual(
@@ -297,7 +304,7 @@ class InstallTrussTests(unittest.TestCase):
             "library/README.md": "# Standard library fixture\n",
         }
         if linux:
-            for target in (LINUX_ARM64, LINUX_AMD64):
+            for target in NAMED_TARGETS:
                 files[f"compiler/package.{target}.lock"] = f"truss-bootstrap-lock-v2\ntarget {target}\n"
             bindings = (("Files", "io/files/local"), ("Memory", "memory/regions/system"), ("Process", "system/process/system"))
             manifest = ['package "truss-compiler" {']
@@ -308,9 +315,11 @@ class InstallTrussTests(unittest.TestCase):
                     f'package "truss/{path}" {{\n'
                     f'    variant "{LINUX_ARM64}" path "linux"\n'
                     f'    variant "{LINUX_AMD64}" path "linux"\n'
+                    f'    variant "{DARWIN_AMD64}" path "macos"\n'
                     '}\n'
                 )
                 files[f"library/{path}/linux/package.truss"] = f'package "truss/{path}" {{}}\n'
+                files[f"library/{path}/macos/package.truss"] = f'package "truss/{path}" {{}}\n'
             files["compiler/package.truss"] = "\n".join([*manifest, "}", ""])
         for relative, contents in files.items():
             path = source / relative
@@ -355,7 +364,7 @@ class InstallTrussTests(unittest.TestCase):
 
     def test_unsupported_hosts_are_rejected_before_staging(self):
         source = self.fixture("Unsupported host checkout")
-        for host in ("Darwin:x86_64", "Linux:riscv64", "FreeBSD:aarch64"):
+        for host in ("Darwin:i386", "Linux:riscv64", "FreeBSD:aarch64"):
             with self.subTest(host=host):
                 destination = self.root / host.replace(":", "-")
                 result = self.run_install(source, destination, (FIXTURE_VERSION,), environment={"TRUSS_TEST_HOST": host})
@@ -368,7 +377,9 @@ class InstallTrussTests(unittest.TestCase):
         source = self.fixture("Linux checkout", linux=True)
         self.compiler.write_text(LINUX_COMPILER)
         trace = self.root / "compiler stages"
-        for host, target in (("Linux:aarch64", LINUX_ARM64), ("Linux:x86_64", LINUX_AMD64)):
+        for host, target in (
+            ("Linux:aarch64", LINUX_ARM64), ("Linux:x86_64", LINUX_AMD64), ("Darwin:x86_64", DARWIN_AMD64),
+        ):
             with self.subTest(host=host):
                 trace.write_text("")
                 destination = self.root / target
@@ -522,6 +533,7 @@ class InstallTrussTests(unittest.TestCase):
             ("Darwin:arm64", DARWIN_TARGET),
             ("Linux:aarch64", LINUX_ARM64),
             ("Linux:x86_64", LINUX_AMD64),
+            ("Darwin:x86_64", DARWIN_AMD64),
         ):
             linux = target != DARWIN_TARGET
             source = self.fixture(f"checkout-{target}", linux=linux)

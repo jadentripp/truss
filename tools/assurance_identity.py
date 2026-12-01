@@ -16,7 +16,9 @@ def installed_target(root):
     if not marker.exists():
         return DARWIN_TARGET
     target = marker.read_text().strip()
-    if target not in (DARWIN_TARGET, "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"):
+    if target not in (
+        DARWIN_TARGET, "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin",
+    ):
         raise ValueError(f"{marker}: unsupported installed target {target!r}")
     return target
 

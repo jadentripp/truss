@@ -6,7 +6,7 @@ usage() {
 usage: sh tools/check-release.sh [--jobs N] [--keep-work] [--source-archive]
 
 Check one clean release candidate on the installer host.
-Supported hosts are ARM64 macOS, ARM64 Linux, and amd64 Linux.
+Supported hosts are ARM64 macOS, x86-64 macOS, ARM64 Linux, and amd64 Linux.
 --jobs N runs up to N independent checks at once (default 3).
 --keep-work retains the candidate and logs after success. Failures always retain them.
 --source-archive also checks installation from a Git-less source archive.
@@ -38,9 +38,10 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
 case "$(uname -s):$(uname -m)" in
     Darwin:arm64) target=aarch64-apple-darwin ;;
+    Darwin:x86_64) target=x86_64-apple-darwin ;;
     Linux:aarch64|Linux:arm64) target=aarch64-unknown-linux-gnu ;;
     Linux:x86_64|Linux:amd64) target=x86_64-unknown-linux-gnu ;;
-    *) printf 'Release checks require ARM64 macOS, ARM64 Linux, or amd64 Linux.\n' >&2; exit 2 ;;
+    *) printf 'Release checks require ARM64 or x86-64 macOS, ARM64 Linux, or amd64 Linux.\n' >&2; exit 2 ;;
 esac
 
 clean_revision() {
@@ -192,6 +193,10 @@ if [ "$target" = aarch64-apple-darwin ]; then
             --function proof_cache_decode_step --image "$payload/truss-compiler" \
         --suite branch-displacement env PATH=/nonexistent "$c0" verify "$payload/compiler" \
             --function a64_branch_delta --image "$payload/truss-compiler"
+elif [ "$target" = x86_64-apple-darwin ]; then
+    # These tests link, verify, and run x86-64 Mach-O images.
+    set -- "$@" --suite compiler-conformance cargo test --release --locked --offline \
+        --manifest-path bootstrap/Cargo.toml --bin truss --test macho_amd64
 else
     case "$target" in
         aarch64-unknown-linux-gnu) elf_test=elf_exec ;;
