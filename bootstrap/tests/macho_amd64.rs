@@ -1266,9 +1266,11 @@ const ADJUST_PROBE: &str = "function main() -> UInt8 imports B = ByteAdjust {
 #[test]
 fn amd64_macos_links_a_pinned_release_into_closed_and_hosted_callers() {
     let fixture = Fixture::new();
-    let hosted = "function main() -> UInt8 imports B = ByteAdjust effects { read_stdin, write_stdout } {
+    let hosted = "function quiet(seed: UInt8) -> UInt8 imports B = ByteAdjust
+    requires seed < 255 ensures result == seed + 1 { B.adjust(seed) }
+function main() -> UInt8 imports B = ByteAdjust effects { read_stdin, write_stdout } {
     if read_byte() != 120 { return 2 }
-    let adjusted = B.adjust(64)
+    let adjusted = quiet(64)
     proof { assert adjusted == 65 }
     write_byte(adjusted)
     write_byte(adjusted)
@@ -1334,6 +1336,38 @@ fn amd64_macos_links_a_pinned_release_into_closed_and_hosted_callers() {
             .unwrap()
     };
     assert!(check(&image).status.success());
+
+    // A function that leaves standard output alone has only direct control
+    // and frames that restore their caller's.
+    let audit = |name: &str| {
+        truss("check-linked-providers", &consumer)
+            .arg("--artifact")
+            .arg(&release)
+            .arg("--caller-evidence")
+            .arg(&proof)
+            .args(["--caller-pin", &pin(&proof)])
+            .arg("--image")
+            .arg(&image)
+            .args(["--stdout-return-frames", name])
+            .output()
+            .unwrap()
+    };
+    let audited = audit("quiet");
+    assert!(audited.status.success(), "{}", String::from_utf8_lossy(&audited.stderr));
+    let audited = String::from_utf8(audited.stdout).unwrap();
+    for line in [
+        "checked native stdout control of quiet",
+        "checked scalar leaf frame preserve",
+        "scope 3 of 3 local frames, 2 with calls, 3 transitive through Truss, 3 transitive with audited host premises",
+    ] {
+        assert!(audited.lines().any(|reported| reported == line), "{line}\n{audited}");
+    }
+    for name in ["adjust", "preserve", "quiet"] {
+        assert!(audited.contains(&format!("return-frame transitive-truss {name} __text+")), "{audited}");
+    }
+    let writer = audit("main");
+    assert!(String::from_utf8_lossy(&writer.stderr)
+        .contains("preserves_stdout cannot establish the host call effects of main"));
     let rejected = check(&changed);
     assert!(!rejected.status.success());
     assert!(

@@ -18,6 +18,8 @@
 pub mod memory;
 #[path = "native_return_frame.rs"]
 pub(crate) mod return_frame;
+#[path = "native_return_frame_amd64.rs"]
+pub(crate) mod return_frame_amd64;
 
 use std::{collections::BTreeMap, ops::Range};
 

@@ -11,6 +11,8 @@
 pub(crate) mod host;
 #[path = "verify_amd64_probe.rs"]
 pub(crate) mod probe;
+#[path = "verify_amd64_stdout.rs"]
+pub(crate) mod stdout;
 
 use std::{
     collections::{BTreeMap, BTreeSet},

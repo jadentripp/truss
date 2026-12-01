@@ -308,9 +308,6 @@ pub(super) fn check(
     mode: Mode<'_>,
     audits: &Audits,
 ) -> Result<String, String> {
-    if audits.stdout_control.is_some() {
-        return Err("hosted stdout audits apply to ARM64 Mach-O images".into());
-    }
     // Check that the final image actually binds the declared destinations.
     // Compare every statically linked provider body, including untaken calls.
     let image = macho_amd64::self_hosted(bytes, loaded.lock_id, loaded.source_id)?;
@@ -365,11 +362,28 @@ pub(super) fn check(
     if selected_providers.is_empty() {
         return Err("image has no linked provider operations".into());
     }
+    let audited = |mut report: String| -> Result<String, String> {
+        if let Some(scope) = &audits.stdout_control {
+            let scope = amd64::stdout::audit(&image, program, &bound, scope)?;
+            write!(report, "\n\n{scope}").unwrap();
+        }
+        Ok(report)
+    };
     if matches!(mode, Mode::ClosedHeap) {
-        return amd64::verify_heap_bytes(bytes, program, loaded.lock_id, loaded.source_id);
+        return audited(amd64::verify_heap_bytes(
+            bytes,
+            program,
+            loaded.lock_id,
+            loaded.source_id,
+        )?);
     }
     if !hosted {
-        return amd64::verify_program_bytes(bytes, program, loaded.lock_id, loaded.source_id);
+        return audited(amd64::verify_program_bytes(
+            bytes,
+            program,
+            loaded.lock_id,
+            loaded.source_id,
+        )?);
     }
     let adapters =
         amd64::host::verify_bytes(bytes, program, loaded.lock_id, loaded.source_id, false)?;
@@ -377,7 +391,7 @@ pub(super) fn check(
         amd64::verify_scalar_scope(&image, program, &bound.linked, |id| {
             scalar_providers.contains(&id)
         })?;
-        Ok(format!(
+        audited(format!(
             "verified pinned heap-provider bodies and linked host ABI sites\n\
              scope exact provider operation bytes, statically bound calls, call widths and native host sites\n\
              premise compiled caller and local dependency semantics and establishment of source call premises are trusted\n\
@@ -388,7 +402,7 @@ pub(super) fn check(
         amd64::verify_scalar_scope(&image, program, &bound.linked, |id| {
             selected_providers.contains(&id)
         })?;
-        Ok(format!(
+        audited(format!(
             "verified linked provider bodies and hosted ABI sites\n\
              scope pinned scalar provider bodies and their reachable Truss callees\n\
              premises provider calls use the private operand-slot convention with declared preconditions and sufficient aligned writable stack\n\

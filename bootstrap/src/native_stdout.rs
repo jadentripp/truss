@@ -173,12 +173,12 @@ pub(crate) fn audit(
 }
 
 #[derive(Default)]
-struct FrameCallees {
-    functions: Vec<usize>,
-    imports: Vec<Import>,
+pub(super) struct FrameCallees {
+    pub(super) functions: Vec<usize>,
+    pub(super) imports: Vec<Import>,
 }
 
-fn close_frames(local: &BTreeMap<usize, FrameCallees>, host: bool) -> BTreeSet<usize> {
+pub(super) fn close_frames(local: &BTreeMap<usize, FrameCallees>, host: bool) -> BTreeSet<usize> {
     let mut closed: BTreeSet<_> = local.keys().copied().collect();
     loop {
         let next: BTreeSet<_> = closed
