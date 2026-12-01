@@ -30,7 +30,15 @@ case "$target" in
             native_lock=package.$target.native.lock
             MACOSX_DEPLOYMENT_TARGET=12.0
             export MACOSX_DEPLOYMENT_TARGET
-            set -- -C link-arg=-Wl,-adhoc_codesign
+            # The native lock pins the engine's digest, so the engine must not
+            # name the directories that built it. Map them to fixed names and
+            # omit the debug map, which names each object file.
+            engine=$(CDPATH= cd -- "$tests/../rustls/native" && pwd -P)
+            RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+            RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$work/cargo=/target"
+            RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$engine=/engine"
+            export RUSTFLAGS
+            set -- -C link-arg=-Wl,-adhoc_codesign -C link-arg=-Wl,-S
         fi
         if [ -z "$prebuilt" ]; then
             cargo rustc --offline --locked --release --target "$target" --target-dir "$work/cargo" \
