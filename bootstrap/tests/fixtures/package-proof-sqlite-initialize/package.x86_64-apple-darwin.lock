@@ -1,5 +1,0 @@
-truss-bootstrap-lock-v2
-target x86_64-apple-darwin
-package test/sqlite-initialize/native 214f18d74db05ca80992fc68b443b800093aefcf1e48bab03ae57ac377912dd2
-implemented-contract SqlitePrepare test/sqlite-initialize 1.0.0 6e881c8611f4272523616dccaa2b553de985b317a02f30f774f654854305f99e 0a4a90c13d34577bfc5e3a6c0ac6574791c74089ccc6221ceb4955609a09eab4
-proof test/sqlite-initialize 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

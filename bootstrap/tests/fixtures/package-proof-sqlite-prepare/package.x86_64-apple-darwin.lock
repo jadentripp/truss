@@ -1,5 +1,0 @@
-truss-bootstrap-lock-v2
-target x86_64-apple-darwin
-package test/sqlite-prepare/darwin bd67f2a607f9dcdac7bd2bbf4dd8055ea8f7da1da352ccc75af45e2ed7d7822e
-implemented-contract SqlitePrepare test/sqlite-prepare 1.0.0 6bc73c3e44e1fdb8f6d47ab3ae113bf192cb6717fbc0cae5aee05d1045920983 8684bfcb6c68ae8c759b90745a5e73959da841d0930bf725b9302b6d128f8782
-proof test/sqlite-prepare 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

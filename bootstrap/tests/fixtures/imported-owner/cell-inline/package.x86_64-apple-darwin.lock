@@ -1,4 +1,0 @@
-truss-bootstrap-lock-v2
-target x86_64-apple-darwin
-package truss/probe/cell/inline 0aef32d3e65c9a151776b868f6c4141ac52d10d7bc221aecc4a061979a2851a4
-implemented-contract Cell truss/probe/cell 1.0.0 e02bd879025666642b37f7b56a2de0273010c9483a51893f6da86e72d16093f5 727316f38ae1ce013a9dec871b768d88eee850219cfc7dcd605cc1ec7e92166a

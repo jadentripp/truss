@@ -1,5 +1,0 @@
-truss-bootstrap-lock-v2
-target x86_64-apple-darwin
-package test/amd64-carrier/inline 909420b8fc6c5061d96482738dfd1381162635e6a4555b4b7c514ce2f734e81e
-implemented-contract Carrier test/amd64-carrier 1.0.0 070614a8a626718cf5019646f5cd5624e6efaf65784cf6386d4425a4e7bb9677 a7b7af544bcfeef5cf2d2a68196f97f26887ffb408753c775165bc25e13b0a00
-proof test/amd64-carrier 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

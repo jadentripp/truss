@@ -1,3 +1,0 @@
-truss-bootstrap-lock-v2
-target x86_64-apple-darwin
-package truss/probe/pool-open e44384974d65ed24c038112139fb2562a90360acbc45bb6f48cc03550b15b65f

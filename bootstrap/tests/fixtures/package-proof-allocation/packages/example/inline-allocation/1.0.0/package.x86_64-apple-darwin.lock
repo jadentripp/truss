@@ -1,4 +1,0 @@
-truss-bootstrap-lock-v2
-target x86_64-apple-darwin
-package example/inline-allocation fed6fb488cb5391a10c2b8ddeb6d80a615ade4ae32fba6f95dfba77031c5dc20
-implemented-contract AllocateStorage example/storage-allocation 1.0.0 865e103b69f2d4cda0e4b913d1a562c0842b3ab4df89690713fc8e623e7233e8 8290e3220781a2d0680e7513be23e46d5761b5fbced50c3b63c6ea071f5646fa
