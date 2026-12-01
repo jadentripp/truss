@@ -526,7 +526,7 @@ mod darwin {
     pub(crate) fn execute(args: &[OsString]) -> Result<ExitCode, String> {
         let usage = "usage: truss verify-native [--target TARGET] [--bound] [--package PACKAGE] BUNDLE_DIRECTORY [IMAGE_NAME]";
         let (mut package, mut bound, mut args) = (None, false, args);
-        let mut target = Target::DarwinArm64;
+        let mut target = Target::installed();
         if let [flag, name, tail @ ..] = args
             && flag == "--target"
         {

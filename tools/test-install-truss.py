@@ -263,7 +263,11 @@ class InstallTrussTests(unittest.TestCase):
                 )
                 self.assertEqual(dispatch("test", "--affected", "--list"),
                                  prepared("test", "--target", linux, "--affected", "--list"))
-                self.assertEqual(dispatch("proof", "check", "pkg"), prepared("proof", "check", "pkg"))
+                # Only an x86-64 macOS installation selects its target for a proof.
+                proof = ("proof", "check", "--target", linux, "pkg") if linux == DARWIN_AMD64 else (
+                    "proof", "check", "pkg")
+                self.assertEqual(dispatch("proof", "check", "pkg"), prepared(*proof))
+                self.assertEqual(dispatch("proof", "--help"), ["truss-compiler", "proof", "--help"])
                 self.assertEqual(dispatch("batch", "check", "first", "second"),
                                  prepared("batch", "check", "--target", linux, "first", "second"))
                 explicit_batch = ("batch", "build", "first", "--target", DARWIN_TARGET, "second")

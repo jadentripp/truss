@@ -1642,7 +1642,7 @@ impl Options {
     // Provider evidence names the Darwin target of its native bodies.
     fn take_target(&mut self) -> Result<Target, String> {
         let Some(name) = self.fields.remove("--target") else {
-            return Ok(Target::DarwinArm64);
+            return Ok(Target::installed());
         };
         match Target::parse(&name) {
             Some(target @ (Target::DarwinArm64 | Target::DarwinAmd64)) => Ok(target),

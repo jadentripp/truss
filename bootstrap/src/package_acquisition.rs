@@ -152,7 +152,7 @@ impl Acquisition {
     }
 
     pub(crate) fn locked_pins(&self) -> Result<ReleasePins, String> {
-        Ok(self.exact_pins(Target::DarwinArm64)?.unwrap_or_default())
+        Ok(self.exact_pins(Target::installed())?.unwrap_or_default())
     }
 
     fn exact_pins(&self, target: Target) -> Result<Option<ReleasePins>, String> {

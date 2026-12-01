@@ -71,9 +71,9 @@ pub(crate) fn fetch(args: &[OsString]) -> Result<(), String> {
         transaction::require_complete(root)?;
         let mut acquisition = Acquisition::open(root)?;
         if locked {
-            acquisition.fetch_locked_target(target.unwrap_or(Target::DarwinArm64), offline)?;
+            acquisition.fetch_locked_target(target.unwrap_or_else(Target::installed), offline)?;
         } else {
-            acquisition.stage_bundled(target.unwrap_or(Target::DarwinArm64))?;
+            acquisition.stage_bundled(target.unwrap_or_else(Target::installed))?;
         }
     }
     Ok(())
@@ -300,8 +300,8 @@ pub(crate) fn update(
     let mut try_candidate = |changes: &Versions| -> Result<(String, ResolvedAcquisition), String> {
         let manifest = replace_versions(&original, changes)?;
         atomic_write(&scratch.path().join(MANIFEST), manifest.as_bytes())?;
-        let resolved = candidate_acquisition.resolve(&retained, Target::DarwinArm64)?;
-        publish(scratch.path(), Target::DarwinArm64, None, &resolved)?;
+        let resolved = candidate_acquisition.resolve(&retained, Target::installed())?;
+        publish(scratch.path(), Target::installed(), None, &resolved)?;
         verify(scratch.path())?;
         Ok((manifest, resolved))
     };
@@ -354,7 +354,7 @@ pub(crate) fn update(
         return Err("package.truss changed during the update; retry with the new manifest".into());
     }
     acquisition.fetch_pair(&resolved.lock, &resolved.acquisition_lock)?;
-    publish(root, Target::DarwinArm64, Some(&manifest), &resolved)
+    publish(root, Target::installed(), Some(&manifest), &resolved)
 }
 
 fn updates(

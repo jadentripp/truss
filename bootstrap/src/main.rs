@@ -310,7 +310,7 @@ fn compile_native_bundle(action: Action, args: &[OsString]) -> Result<ExitCode, 
             args,
         ),
         _ if linux => (Target::LinuxArm64, args),
-        _ => (Target::DarwinArm64, args),
+        _ => (Target::installed(), args),
     };
     let (replay_only, args) = match args {
         [flag, remaining @ ..] if linux && flag == "--replay-only" => (true, remaining),
@@ -1269,7 +1269,7 @@ impl Options {
             }
         }
         let target = match target.as_deref() {
-            None => Target::DarwinArm64,
+            None => Target::installed(),
             Some(name) => Target::parse(name)
                 .filter(|target| {
                     *target == Target::DarwinArm64

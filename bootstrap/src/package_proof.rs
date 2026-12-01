@@ -1796,7 +1796,7 @@ fn proof_command(args: &[OsString], prepare_only: bool) -> Check<ExitCode> {
         }
     }
     let root = root.unwrap_or_else(|| Path::new("."));
-    let target = target.unwrap_or(Target::DarwinArm64);
+    let target = target.unwrap_or_else(Target::installed);
     crate::package_commands::prepare_package(root, target, false)?;
     if !prepare_only {
         execute_at(mode, root, target)

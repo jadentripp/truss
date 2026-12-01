@@ -38,7 +38,7 @@ Use the same target for `lock`, the proof commands, and a replay-only build. For
 | Target | Runtime qualification | Executable verification |
 | --- | --- | --- |
 | `aarch64-apple-darwin` | Native ARM64 macOS builds and runs. | Scoped Mach-O checks, including supported self-hosted images. |
-| `x86_64-apple-darwin` | Native x86-64 macOS installation, compiler self-hosting, and application execution. | Bootstrap Mach-O checks of the complete image and its host adapters. The scoped function, host, heap, and mutex checks apply to ARM64. |
+| `x86_64-apple-darwin` | Native x86-64 macOS installation, compiler self-hosting, and application execution. | Bootstrap Mach-O checks of the complete image and its host adapters, and scoped Mach-O checks of bootstrap and self-hosted images. |
 | `aarch64-unknown-linux-gnu` | Native-architecture Linux installation and execution tested in a Debian 12 ARM64 container. | Bootstrap static ELF checks, self-hosted image reproduction, and managed native profiles. |
 | `x86_64-unknown-linux-gnu` | Compiler self-hosting and application execution tested with x86-64 translation on ARM64. Physical x86-64 qualification is open. | Bootstrap static ELF checks, self-hosted image reproduction, and managed native profiles. |
 
@@ -55,7 +55,7 @@ truss-bootstrap build-native ./package ./bundle tls-app
 truss-bootstrap verify-native --bound --package ./package ./bundle tls-app
 ```
 
-On x86-64 macOS, name the target in each step. The approved directory holds an x86-64 build of the engine, and the native lock is `package.x86_64-apple-darwin.native.lock`.
+An installed x86-64 macOS toolchain selects its own target when a command names none. A bootstrap run from a checkout selects ARM64 macOS, so name the target in each step there. The approved directory holds an x86-64 build of the engine, and the native lock is `package.x86_64-apple-darwin.native.lock`.
 
 ```sh
 truss fetch --offline --locked --target x86_64-apple-darwin ./package
@@ -372,7 +372,7 @@ Use the bootstrap for these commands. [Provider artifact formats and verificatio
 | `lock-providers` | Resolve selected releases using approved artifact pins and write a consumer lock. |
 | `link-providers` | Link verified providers with a caller using the approved lock and evidence. |
 
-On macOS, build the locked publisher with the self-hosted toolchain. On x86-64 macOS, add `--target x86_64-apple-darwin` to each bootstrap command below. Export the caller proof from the approved caller package. Use the approved `provider_pin` and `caller_pin` when the consumer links.
+On macOS, build the locked publisher with the self-hosted toolchain. A bootstrap run from a checkout on x86-64 macOS needs `--target x86_64-apple-darwin` on each bootstrap command below, and an installed one selects it. Export the caller proof from the approved caller package. Use the approved `provider_pin` and `caller_pin` when the consumer links.
 
 ```sh
 truss build "$publisher" -o publisher-image
@@ -386,7 +386,7 @@ truss-bootstrap link-providers "$consumer" --compiler "$self_hosted" \
 
 The bootstrap's `prove-caller` and `check-caller` include erased declarations, direct-call mappings, and erased model arguments in the portable caller evidence. The bootstrap reconstructs those steps from the approved source and checks them before replaying the caller certificates. Existing step encodings retain their original representation. Use the self-hosted compiler's `check --replay-only` or `build --replay-only` with its own source proof receipt.
 
-The provider evidence commands default to ARM64 macOS. Pass `--target x86_64-apple-darwin` to each command for x86-64 macOS evidence, which uses `package.x86_64-apple-darwin.lock` for the approved realizations.
+The provider evidence commands default to the installation's macOS target, and to ARM64 macOS from a checkout. Pass `--target x86_64-apple-darwin` to select x86-64 macOS evidence explicitly, which uses `package.x86_64-apple-darwin.lock` for the approved realizations.
 
 During `link-providers`, the bootstrap invokes the self-hosted compiler's `caller-object <package> -o <path>` command to produce caller code with placeholder provider bodies. The linker checks those placeholders and fills in the verified bodies from the releases.
 

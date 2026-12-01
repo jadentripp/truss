@@ -50,6 +50,26 @@ case ${1-} in
         ;;
 esac
 
+# An x86-64 macOS installation selects its own target for every command, as
+# an ARM64 macOS installation does. The bootstrap reads the same record.
+case ${1-} in
+    proof|caller-object)
+        if [ -f "$payload/TARGET" ] && IFS= read -r target < "$payload/TARGET" &&
+            [ "$target" = x86_64-apple-darwin ] && needs_target "$@"
+        then
+            action=$1
+            shift
+            if [ "$action" = proof ] && [ "$#" -gt 0 ]; then
+                operation=$1
+                shift
+                set -- "$action" "$operation" --target "$target" "$@"
+            else
+                set -- "$action" --target "$target" "$@"
+            fi
+        fi
+        ;;
+esac
+
 case ${1-} in
     build-native)
         case ${2-} in

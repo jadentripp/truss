@@ -14,6 +14,24 @@ impl Target {
     pub(crate) const ALL: [Self; 4] =
         [Self::DarwinArm64, Self::LinuxArm64, Self::LinuxAmd64, Self::DarwinAmd64];
 
+    /// The target of a command that names none. An installation for x86-64
+    /// macOS records its target beside its payload and selects it, as an
+    /// ARM64 macOS installation selects its own. Every other build of the
+    /// bootstrap selects ARM64 macOS.
+    pub(crate) fn installed() -> Self {
+        static INSTALLED: std::sync::OnceLock<Target> = std::sync::OnceLock::new();
+        *INSTALLED.get_or_init(|| {
+            let recorded = std::env::current_exe().ok().and_then(|executable| {
+                let payload = executable.parent()?.parent()?.join("share/truss/TARGET");
+                std::fs::read_to_string(payload).ok()
+            });
+            match recorded.as_deref().map(str::trim_end) {
+                Some(name) if name == Self::DarwinAmd64.name() => Self::DarwinAmd64,
+                _ => Self::DarwinArm64,
+            }
+        })
+    }
+
     pub(crate) fn parse(name: &OsStr) -> Option<Self> {
         Self::ALL.into_iter().find(|target| name == target.name())
     }
