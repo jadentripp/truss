@@ -76,21 +76,28 @@ pub(crate) fn link_linux_amd64(program: &Program, destination: &Path) -> Result<
     stage_executable(&image, destination)
 }
 
-/// Build the x86-64 macOS image and the evidence that binds it to its inputs.
-fn darwin_amd64_image(
+/// The checked x86-64 macOS object with the evidence and local symbols that
+/// bind its image to the package inputs.
+struct DarwinAmd64 {
+    code: crate::elf_amd64::Object,
+    evidence: Vec<u8>,
+    symbols: Vec<macho_exec::LocalSymbol>,
+}
+
+fn darwin_amd64_object(
     program: &Program,
     lock_id: Digest,
     source_id: Digest,
-) -> Result<(crate::elf_amd64::Object, Vec<u8>), String> {
+) -> Result<DarwinAmd64, String> {
     let code = crate::amd64_codegen::generate_darwin(program)?;
     let mut evidence = AMD64_DARWIN_EVIDENCE.to_vec();
     evidence.extend_from_slice(lock_id.as_bytes());
     evidence.extend_from_slice(source_id.as_bytes());
     evidence.extend_from_slice(sha256(&code.text).as_bytes());
     // These assumptions describe symbols that the Darwin loader resolves.
-    let symbols = crate::macho_amd64::host_symbols(&code)?;
-    evidence.extend_from_slice(&(symbols.len() as u32).to_le_bytes());
-    for symbol in symbols {
+    let assumptions = crate::macho_amd64::host_symbols(&code)?;
+    evidence.extend_from_slice(&(assumptions.len() as u32).to_le_bytes());
+    for symbol in assumptions {
         let name = crate::macho_amd64::symbol_assumption(symbol);
         evidence.extend_from_slice(&(name.len() as u32).to_le_bytes());
         evidence.extend_from_slice(name.as_bytes());
@@ -105,6 +112,8 @@ fn darwin_amd64_image(
             Some(scope) => format!("_truss$provider{scope}${}", function.name),
             None => format!("_truss${}", function.name),
         };
+        // Displayed type names can repeat across nominal scopes. Keep
+        // every specialization distinguishable in native tools.
         if function.name.contains('<') {
             name.push_str(&format!("${id}"));
         }
@@ -115,10 +124,7 @@ fn darwin_amd64_image(
     }
     symbols.sort_by_key(|symbol| symbol.offset);
     symbols.dedup_by_key(|symbol| symbol.offset);
-    let image = crate::macho_amd64::link(&code, &evidence, &symbols)?.image;
-    crate::macho_amd64::verify(&image, &code, &evidence)
-        .map_err(|error| format!("native link verification failed: {error}"))?;
-    Ok((code, image))
+    Ok(DarwinAmd64 { code, evidence, symbols })
 }
 
 pub(crate) fn link_darwin_amd64(
@@ -127,7 +133,10 @@ pub(crate) fn link_darwin_amd64(
     source_id: Digest,
     destination: &Path,
 ) -> Result<Executable, String> {
-    let (_, image) = darwin_amd64_image(program, lock_id, source_id)?;
+    let object = darwin_amd64_object(program, lock_id, source_id)?;
+    let image = crate::macho_amd64::link(&object.code, &object.evidence, &object.symbols)?.image;
+    crate::macho_amd64::verify(&image, &object.code, &object.evidence, &object.symbols)
+        .map_err(|error| format!("native link verification failed: {error}"))?;
     stage_executable(&image, destination)
 }
 
@@ -137,13 +146,11 @@ pub(crate) fn verify_darwin_amd64(
     lock: Digest,
     source: Digest,
 ) -> Result<String, String> {
-    let (_, expected) = darwin_amd64_image(program, lock, source)?;
+    let object = darwin_amd64_object(program, lock, source)?;
     let image = artifact::read_bytes(path)?;
-    if image != expected {
-        return Err("image differs from the x86-64 macOS image of the pinned sources".into());
-    }
+    crate::macho_amd64::verify(&image, &object.code, &object.evidence, &object.symbols)?;
     Ok(format!(
-        "verified complete amd64 Mach-O image\ntarget {}\npackage-lock-sha256 {lock}\nsource-sha256 {source}\nimage-sha256 {}\npremise libSystem supplies the bound host operations",
+        "verified complete amd64 Mach-O image\ntarget {}\npackage-lock-sha256 {lock}\nsource-sha256 {source}\nimage-sha256 {}\npremise the Darwin loader binds each host symbol to its documented operation",
         Target::DarwinAmd64.name(),
         sha256(&image),
     ))

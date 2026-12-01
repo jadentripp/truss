@@ -1,0 +1,15 @@
+external function input(fd: UInt32, output: &mutable Slice<UInt8>) -> UnsignedWord
+    effects { host_io, write(output) } = "read";
+external function output(fd: UInt32, input: &Slice<UInt8>) -> UnsignedWord
+    effects { host_io, read(input) } = "write";
+
+function main() -> UInt8 effects { host_io, write_stderr } {
+    let mutable buffer: [UInt8; 8] = [90; 8]
+    let count = input(0, &mutable buffer[0..4])
+    if count > 4 { return 2 }
+    if buffer[4] != 90 or buffer[7] != 90 { return 3 }
+    if count == 0 { return 42 }
+    if output(1, &buffer[0..count]) != count { return 5 }
+    write_error_byte(33)
+    42
+}

@@ -1,0 +1,13 @@
+// The byte built-ins bind buffered standard input and output and an
+// unbuffered standard error, as on ARM64 macOS.
+function main() -> UInt8 effects { read_stdin, write_stdout, write_stderr } {
+    let mutable count: UInt8 = 0
+    let mutable byte = read_byte()
+    while byte < 256 {
+        write_byte(UInt8(byte))
+        count = count + 1
+        byte = read_byte()
+    }
+    write_error_byte(33)
+    count
+}

@@ -191,61 +191,86 @@ pub(crate) fn link(
     })
 }
 
-/// Check that a linked image carries exactly the checked object: the entry
-/// adapter, the program text with each call bound to its checked target, the
-/// reached host adapters, and the evidence.
-pub(crate) fn verify(image: &[u8], code: &Object, evidence: &[u8]) -> Result<(), String> {
-    let (text, binds, placements) = layout(code)?;
+/// Check a linked image against the checked object, independently of the
+/// writer: the entry adapter, the program text, each call destination, each
+/// reached adapter by its audited digest and loader bindings, the import
+/// stubs, the evidence, and finally the complete image.
+pub(crate) fn verify(
+    image: &[u8],
+    code: &Object,
+    evidence: &[u8],
+    local_symbols: &[LocalSymbol],
+) -> Result<(), String> {
+    let (expected, binds, placements) = layout(code)?;
     let start = macho_exec::CODE_OFFSET;
     let linked = image
-        .get(start..start + text.len())
+        .get(start..start + expected.len())
         .ok_or("truncated amd64 Mach-O text")?;
+    let program = ENTRY.len();
+    if linked[..program] != expected[..program] {
+        return Err("changed amd64 entry adapter".into());
+    }
+    let mut previous = 0;
+    for call in &code.calls {
+        let site = call.offset + 1;
+        if linked[program + previous..program + site] != code.text[previous..site] {
+            return Err("changed amd64 program text".into());
+        }
+        if linked[program + site..program + site + 4] != expected[program + site..program + site + 4]
+        {
+            return Err("changed amd64 call destination".into());
+        }
+        previous = site + 4;
+    }
+    if linked[program + previous..program + code.text.len()] != code.text[previous..] {
+        return Err("changed amd64 program text".into());
+    }
+
     let symbols = symbols(&binds);
-    let stubs = start + text.len();
-    let mut expected = text;
-    for bind in &binds {
-        let index = symbols
+    let stubs = start + expected.len();
+    let stub = |symbol: &str| {
+        symbols
             .keys()
-            .position(|&symbol| symbol == bind.symbol)
-            .ok_or("missing x86-64 macOS import")?;
-        let site = start + bind.site;
-        let target = stubs + index * macho_exec::AMD64_STUB_SIZE;
-        let distance = i32::try_from(target as i64 - (site + 4) as i64)
-            .map_err(|_| "amd64 branch exceeds rel32 range")?;
-        expected[bind.site..bind.site + 4].copy_from_slice(&distance.to_le_bytes());
-    }
-    if linked != expected {
-        return Err("changed amd64 program text or call destination".into());
-    }
-    // Check each linked adapter against its audited digest, independently of
-    // the table that emitted it. Its branch fields are zero before linking.
-    for (name, start) in placements {
+            .position(|&bound| bound == symbol)
+            .map(|index| stubs + index * macho_exec::AMD64_STUB_SIZE)
+            .ok_or("missing x86-64 macOS import")
+    };
+    // Check each adapter against its audited digest, independently of the
+    // table that emitted it. Its branch fields are zero before linking.
+    for (name, at) in placements {
         let adapter = darwin_amd64::named(name).ok_or("unknown x86-64 macOS adapter")?;
-        let mut bytes = linked
-            .get(start..start + adapter.code.len())
-            .ok_or("truncated x86-64 macOS adapter")?
-            .to_vec();
-        for &(offset, _) in adapter.calls {
-            bytes[offset as usize..offset as usize + 4].fill(0);
+        let mut bytes = linked[at..at + adapter.code.len()].to_vec();
+        for &(offset, symbol) in adapter.calls {
+            let field = offset as usize;
+            let target = stub(symbol)?;
+            let distance = i32::try_from(target as i64 - (start + at + field + 4) as i64)
+                .map_err(|_| "amd64 branch exceeds rel32 range")?;
+            if bytes[field..field + 4] != distance.to_le_bytes() {
+                return Err(format!("changed amd64 {name} adapter binding"));
+            }
+            bytes[field..field + 4].fill(0);
         }
         if truss::digest::sha256(&bytes).as_bytes() != &adapter.digest {
-            return Err(format!("changed x86-64 macOS adapter {name}"));
+            return Err(format!("changed amd64 {name} adapter"));
         }
     }
-    let got = (stubs + symbols.len() * macho_exec::AMD64_STUB_SIZE + evidence.len())
-        .next_multiple_of(macho_exec::AMD64_PAGE_SIZE);
+    let proof = stubs + symbols.len() * macho_exec::AMD64_STUB_SIZE;
+    let got = (proof + evidence.len()).next_multiple_of(macho_exec::AMD64_PAGE_SIZE);
     for index in 0..symbols.len() {
-        let stub = stubs + index * macho_exec::AMD64_STUB_SIZE;
+        let at = stubs + index * macho_exec::AMD64_STUB_SIZE;
         let slot = got + index * 8;
-        let distance = (slot as i64 - (stub + 6) as i64) as i32;
-        let bytes = image.get(stub..stub + 6).ok_or("truncated amd64 Mach-O stubs")?;
+        let distance = (slot as i64 - (at + 6) as i64) as i32;
+        let bytes = image.get(at..at + 6).ok_or("truncated amd64 Mach-O stubs")?;
         if bytes[..2] != [0xff, 0x25] || bytes[2..] != distance.to_le_bytes() {
             return Err("changed amd64 import stub".into());
         }
     }
-    let proof = stubs + symbols.len() * macho_exec::AMD64_STUB_SIZE;
     if image.get(proof..proof + evidence.len()) != Some(evidence) {
         return Err("changed amd64 build evidence".into());
+    }
+    // The header, loader tables, and signature are a function of the above.
+    if image != link(code, evidence, local_symbols)?.image {
+        return Err("changed amd64 Mach-O image".into());
     }
     Ok(())
 }
@@ -277,7 +302,7 @@ mod tests {
         let linked = link(&object, evidence, &[]).unwrap();
         assert_eq!(linked.symbols, ["_write"]);
         assert_eq!(&linked.image[..8], &[0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1]);
-        verify(&linked.image, &object, evidence).unwrap();
+        verify(&linked.image, &object, evidence, &[]).unwrap();
         let text = 4096 + ENTRY.len();
         // The local call lands on the helper.
         assert_eq!(&linked.image[text + 6..text + 10], &1i32.to_le_bytes());
@@ -293,7 +318,28 @@ mod tests {
 
         let mut altered = linked.image.clone();
         altered[text + 10] ^= 1;
-        assert!(verify(&altered, &object, evidence).is_err());
+        assert_eq!(
+            verify(&altered, &object, evidence, &[]).unwrap_err(),
+            "changed amd64 program text"
+        );
+        let mut altered = linked.image.clone();
+        altered[adapter] ^= 1;
+        assert_eq!(
+            verify(&altered, &object, evidence, &[]).unwrap_err(),
+            "changed amd64 write adapter"
+        );
+        let mut altered = linked.image.clone();
+        altered[text + 1] ^= 1;
+        assert_eq!(
+            verify(&altered, &object, evidence, &[]).unwrap_err(),
+            "changed amd64 call destination"
+        );
+        let mut altered = linked.image.clone();
+        altered[20] ^= 1;
+        assert_eq!(
+            verify(&altered, &object, evidence, &[]).unwrap_err(),
+            "changed amd64 Mach-O image"
+        );
     }
 
     #[test]
