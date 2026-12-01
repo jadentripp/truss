@@ -1,17 +1,17 @@
 truss-proof-v1
 
 claim operation DarwinMemory.grow {
-  subject eb0d79dbc41fde842a8b48ee61f6f4ee6423a4f89c05190fbed658dd26790ec9
+  subject ba419eaadb8a18fa8841349444f57ca277ffadfa7b57d0ea922a6561543e1bff
 }
 
 claim operation DarwinMemory.release {
-  subject 7b3b67582ea756f25f88c26700e8424a76592bbda324379e04c785c5b16ac06d
+  subject 6e9c1c26cbe7b153ffd0a97caa5a2e5bb0492c632cc1843dd0d4de389d3bd653
 }
 
 claim operation DarwinMemory.reserve {
-  subject 2e25b87eb42cf1220c84b755d372988e6b4f38dfb536ec4402367d59733a16f4
+  subject 6ec777ea0bbc27e15c5a61b73af08a300599b528c3512240db48b3c30c9b5ef1
 }
 
 claim support DarwinMemory.copy_prefix {
-  subject d58228e2b4e3d2f9db912be46d4edd35fec9e3a036f1f4cf0ab5c0679fc6aec1
+  subject cad8a55141e267c1eb9ac0d326e6237836dbd36535fa47c92636124cee824353
 }

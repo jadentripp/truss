@@ -1,49 +1,49 @@
 truss-proof-v1
 
 claim operation LinuxSignal.blocked {
-  subject 2e05e66a5dad40489da575e6e438ac0e6b34333586bb2700956e5e127f021454
+  subject 90c9943ee441e79d0784f4b78786b0a6463044832264603d6431226c67de6fe2
 }
 
 claim operation LinuxSignal.close {
-  subject 0e25d1931bef20fafe982de7fb4fe453229c84260d48c18eafab6aff4a023f6c
+  subject 8caecbcaa3734ef344178d143018b125c95071caab03c24567b64e1b41e897cc
 }
 
 claim operation LinuxSignal.include {
-  subject bd14700caf36ca649c6d565b93ba1e3450f5af7a1e793956a65c3b099ef973c6
+  subject 83d5903edb3bff0309e8513de83962af5962759dbace9965684c6de2e8fffbdf
 }
 
 claim operation LinuxSignal.open_error {
-  subject 3cdd65db41dc8a1aa34f8e78a4a632d05458c9511f501c6ad004336768c00647
+  subject 4d518966dd0dd9ddf172244b1daab9f620b2839d8700608cf1816982a62a86ae
 }
 
 claim operation LinuxSignal.restore {
-  subject 9802c31d8b0b7dce11e8a6fbc9a9c99249780c478455da2e2c33c441ff3ddd90
+  subject 4c0a071855f63348fb05a2a09d95591b5c9b7695b9cb78afe339ea736586b63c
 }
 
 claim operation LinuxSignal.subscribe {
-  subject 38c8ba0430f2742766e2613007d47f2b9c3ad6c51bee0e001f4abed8b795ab22
+  subject 388863914b709b6bd8e78ce61f42931f5b1bb704c70f0dc9daa8a5ed19b9e726
 }
 
 claim operation LinuxSignal.wait {
-  subject d920225b24c4ee2901041c36d1ba6a786d4d650388e675c4e2a4a8f15fd6b4b9
+  subject 7d5b422947eb1c93a9c1a4ab830512d0c166cb811570f6ec05588baa791fc41a
 }
 
 claim support LinuxSignal.error_code {
-  subject 94c0a62b3ad519f98a87dc5b61f082bb5d487cd112b9a98f4f183279aeaca258
+  subject 917c990f0d49dce7934d2d30f1bb63101147cc178cb8f1c9460576b974dad584
 }
 
 claim support LinuxSignal.release_bits {
-  subject 7c53c4e63a7f9ae3bd17a7deb11fe65bddf63358951d2844c886d73ad407fc43
+  subject f925db4dde27b9627631d77bf71685bec4b1f3de1cbd8697670e92d0b4e018bb
 }
 
 claim support LinuxSignal.signal_bit {
-  subject 68522c86d94396586c9eac38d5ca0e96fccb64419cb682f2f6166b091acddc67
+  subject 1dee710d57fca1a733e0c843be51fa33aee030a1f940eb0f78df31076fe10143
 }
 
 claim support LinuxSignal.take_ready {
-  subject 23b8d02184d27d2da8fe95fcca5e447f8799beaf55d68a5bbae1f502fdd5b745
+  subject 8131676973a9dba40e678978bbd088e0241b4734caa66a289d82fe01e962c3f6
 }
 
 claim support LinuxSignal.wait_error {
-  subject 36406dabca66551d3bad7e6f6519b4307905039137e400913382cbcbbba7a597
+  subject 360e648e1181304cd71ecd3d0d278857da235dc82706ad974bf42d314b24f4ef
 }

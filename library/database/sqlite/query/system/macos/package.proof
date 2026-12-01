@@ -1,85 +1,85 @@
 truss-proof-v1
 
 claim operation DarwinSqliteQuery.bind_blob {
-  subject f9e7332e0d1ab909ad8b488a2cc4a72406e2fbbab7899d17c04dbb873f60a793
+  subject ec260bf34e9abc80a0d067571528236120551916aff6a362e3809fc237abb0cd
 }
 
 claim operation DarwinSqliteQuery.bind_integer {
-  subject 14cb75afcbd6eeab3e12cd555f92d5a1aff6af036090fa9056870d93ca76f62d
+  subject b009d6bd435e77c7a5f2f88a691494c00c657b661b2fcce15a4beda40d3ffe40
 }
 
 claim operation DarwinSqliteQuery.bind_null {
-  subject 1f259076c55128361f7e1c32477b4353d58061ac4469dc964cf944eff2917d37
+  subject 6939582b35fc473430840d66c228e7b255cf1f981c3046a314bb4167a7bb1138
 }
 
 claim operation DarwinSqliteQuery.bind_text {
-  subject 0311400a2e6c92fd0658387a5b33f0543a8dbea5ccd6f29f3c75d42fb0fa38e2
+  subject 72fa632d18348fcf4013ed815c6eb9920f66abd6b1a472840e44f266da651f40
 }
 
 claim operation DarwinSqliteQuery.close {
-  subject 4791a93d7aa999dee77bae6104978ddf5d62dc142a5f6891b81b0872dfcef9b6
+  subject 34546775b138eef455da9d2abc4676a8556e042081ad8849bb528629b2470f7f
 }
 
 claim operation DarwinSqliteQuery.column_byte {
-  subject 0a95d0ceed7a64c5d5916ca72d8bcd0ab4d2b9ff24f2f3d12fe22840db6c9ce9
+  subject 2604597119ff1a11346fcc75bc00476afd7421f3e54b7788876334def84369a1
 }
 
 claim operation DarwinSqliteQuery.column_count {
-  subject 8fa869d2c40d95dc61c60a27cfc7ae2060e58f1ddcc5e335e52159405ccbc41c
+  subject 83b38e69f6b0a0a423099c95e8f92e82f1a29cccc20ec05e68429b8394ce142c
 }
 
 claim operation DarwinSqliteQuery.column_integer {
-  subject 0abbf82a0a250cf956ef837b7ba50d9492dee3aa311127588f68a54b4157441c
+  subject 80a41f4a6599f0248adca280dff082e5fc01ffa5316e10c88860c942c01ae474
 }
 
 claim operation DarwinSqliteQuery.column_kind {
-  subject 8043e4f1be08ac06a03aff5ef6c13084091451a8bca3db0268cd114189532859
+  subject 1cf6f35cd81eb97ba35b2cd07b5efdc39b55260db44701e22be68273322a66d2
 }
 
 claim operation DarwinSqliteQuery.column_length {
-  subject 7d511c41901cd7766d164f5f91b6346a4cd6c8c8b04badc0364aa0028008cf00
+  subject 7abf64a5c7e30ac3ddca10b9f234d0697d6bb27d807fa94370673f21e373d3b0
 }
 
 claim operation DarwinSqliteQuery.database_ready {
-  subject 8a43ae7fccbe2a179df3fed3283e2ae633b00448f9a6bb21ac636b84fb20b493
+  subject cfb36ea336ce92afba82bc6bb6e43774d8ce2bda749a0a891babd5051e099bf3
 }
 
 claim operation DarwinSqliteQuery.finalize {
-  subject 9a8e1b7f45d8aba646782160d12833851d86f2817d6243bfc09979f81dfe396f
+  subject 39b7a83ee17a15751a2dc7c6de12d7db0e52f7544656eaf2968ce5bf8bf511f5
 }
 
 claim operation DarwinSqliteQuery.finalize_status {
-  subject 13347f03ed3c69f050de4940c6c46c6466c92e6a0a01e55b18021d4b55210d8c
+  subject fac5a93201d937a68a3f42825f438c61321b8b56d31a5498b0fa0a11d6269dc2
 }
 
 claim operation DarwinSqliteQuery.open_file {
-  subject 17481fd7abdea8bfa954cefe66aca02a77c5b3283957887c75ea3f49fc73b04e
+  subject d5918553f255b80a5f1b2db39c6cefb0299974e374c1c6e419fce25512cc2ed6
 }
 
 claim operation DarwinSqliteQuery.open_memory {
-  subject 7deeea4ae8bffaf9dc6d3cfceca96e8e39af86737bf973695294705eec9adf44
+  subject d568a7444d570829b2ff8bc261b11759da06ee8d3343a549919f6b413ea9825f
 }
 
 claim operation DarwinSqliteQuery.parameter_count {
-  subject cff464ec1c81aad1f3ac28929ecb03c81346a56c539fdd13d6338052f10c15f1
+  subject 3ab2d892b3303f38e16d49a2d1ad4f1ff3dc4435388fb4e23d6b1b56deb598f6
 }
 
 claim operation DarwinSqliteQuery.prepare_one {
-  subject de08fa664f95c843af0b13c88674646e3fbede7a92992f459faadd4fd38a9f25
+  subject 28287acfbdbfab7158da8a141e1e523af4ba35b48f4411028c36d9be31920f57
 }
 
 claim operation DarwinSqliteQuery.statement_ready {
-  subject 85e200a1414b460b4a94e55eb4d718451d9474a370d2b38152f43902083574b6
+  subject 6b1bf79c92685cdba4b899b9fdbf1d6c0d5bca223b26ebc72bf30b69b17fc97d
 }
 
 claim operation DarwinSqliteQuery.step {
-  subject 4d7ee0725a001eaffcb94e3dcbea1b33eeb5e0a77cfe0e98ff5f5c1b6623b50c
+  subject ed398b0bafd48bf6deaa1960964c7e2bf067ca16005baf4473299d7f2ceacf7d
 }
 
 claim operation DarwinSqliteQuery.step_error {
-  subject 313efa0a22c3f7d2be3e50b3f51115de9f0802ea026683ac3eda5dc73db2133f
+  subject 87ef9d9bb8862d5c006e9921fb70b1ce75e53faeee6b1118edae434ceb797b56
 }
 
 claim support DarwinSqliteQuery.column_type {
-  subject 3ec6f1501a8d0f8fd036be0271e4cfe988d9a17ea617475e588079d252ea945f
+  subject bfbb8865f940d9b8e3f72bf7186f1ecc15800ae7afafc5c60d299bc4c4baff4b
 }

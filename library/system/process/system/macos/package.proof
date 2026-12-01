@@ -1,13 +1,13 @@
 truss-proof-v1
 
 claim operation DarwinProcess.argument_count {
-  subject 053573f7b035acd5d628ef7dc7631f7ceaa017916cc87944193d73c6ac267e71
+  subject 50f8ecb02e74eaab89cbc6a427e8fad70ff821804323a00d94d4e3e8f9661d65
 }
 
 claim operation DarwinProcess.copy_argument {
-  subject 6920a90dd4666f5222eaa4822cfd031cf2198c5e549b42d0d77cd449a2bf1075
+  subject ead529b4ffac9ec33f1ab6e54debed00686b95c73e9c3730274d7ee2ec7cbecf
 }
 
 claim operation DarwinProcess.run {
-  subject e2cc3b31438b705c21ac24b7f278dc7feff0ff9d8855bd5a0bb3d0ce5f413769
+  subject 33a399c72e90b105f8fdc6c046e17365c0751407e8543d1096452437548bf278
 }

@@ -1,107 +1,107 @@
 truss-proof-v1
 
 claim operation DarwinSqlite.begin {
-  subject 092c4c5f3d2dcac64ea43be493c2ef0cfa89e0d7a03634498fe6905c81b4abbb
+  subject e221fe051e5d78f13a9157e44262aaf3e75f966899eacf1e7528bfbc5a15b265
 }
 
 claim operation DarwinSqlite.bind_bytes {
-  subject 176ece75a51af96c66827fde1fbea82e200f725ac57cd957f98e1ab124f3cf59
+  subject a58cdf66464765d87bf8dbc18f8817f901b1e0a896ee320c8b2418e154088584
 }
 
 claim operation DarwinSqlite.bind_scalar {
-  subject 33cdc4a39f22f451fe20a7cda42bf668662ab53176bd15ba53550e7bd1cdb281
+  subject dca787f38da9dc2dcabde601e0df47755b32379087f5b24a6870fc553f5044b3
 }
 
 claim operation DarwinSqlite.close {
-  subject 22f00efbd77e7f82e58e06066cf1b9efa0150db248e5d3705a37985856d7dc6b
+  subject f49649cbf66fc2e02ee08588c9f3dfee6ed06fb6e3c014dd47885ef0831d3dc6
 }
 
 claim operation DarwinSqlite.column {
-  subject aaea9022fb93cbd9e7df4ca2974a1611d1433b08baf1780f8e3b65b171ec3a40
+  subject 8765306f70d43666d9affacdd44be0557e728b95ddff67810bf05a9babb8e69d
 }
 
 claim operation DarwinSqlite.column_byte {
-  subject cceda922725522d563f8ad2a435c5b7dc2548bcbccab3d69074e626e15f07ff2
+  subject f86ac3ce45af0a13dd734df9debb9c0ed1038ef6291b8ea18ca3e54c81a0d65c
 }
 
 claim operation DarwinSqlite.commit {
-  subject 35e2515da7c6662d494da1865c7ec14ac29a888ee64be0a6275e6d7726cd350d
+  subject de3aaa9bf425ba34c055cbb74a9153352e1df998fbbdc7d8646c5483030f3e11
 }
 
 claim operation DarwinSqlite.copy_cancel_token {
-  subject 12534c3fee82acd5857557eafddee7c57fea2b116a17cf0bcc5da29c03db9cd8
+  subject a3b2d2c3e95dd2ad4aa62e53e586cb540ced81db835299862c314fce4d7dec19
 }
 
 claim operation DarwinSqlite.finish {
-  subject 84992d2ef0c4b7db452f77b5ebb65cfae3977f44afdecd2795b019ace179b877
+  subject 73e807c441d45d54837e5fd9bf2ae3156038d311e938c70c7bcdca43e52715cb
 }
 
 claim operation DarwinSqlite.open {
-  subject e88f58852b602e33ff3b5fec06bc82b1b3006e39eb96ca941ee42b7fbd4b09d3
+  subject 3807a1ace848bbe06a049a1c1c31e459ea13f74df4ee30c167ba1c02c7568a7c
 }
 
 claim operation DarwinSqlite.parameter_count {
-  subject df24323bfb0147d008be94e139d0e14bad7a7f6aff90fc49b8c128ed930b6d70
+  subject eaaad2720976e2a04f52adc4f4f325d0802af98388ea52285a4402f3aeb61bbf
 }
 
 claim operation DarwinSqlite.prepare {
-  subject 384471b6e9960062d75eef668ed26e40770ae400174f70f412aaa3f31d7919a5
+  subject aab3be1c2024e63e707d44818466ea59e1047daeb6c10ba669c01701d94c2571
 }
 
 claim operation DarwinSqlite.request_cancel {
-  subject 1ea15a5e5f8da298fa2b339ba5668c5bc91a9cc5ddba6cf96d6eab31a98ec92a
+  subject 300060539a721cfc844430fc2e8f4181503b6ce3bc679791b2fff0286f7056f1
 }
 
 claim operation DarwinSqlite.rollback {
-  subject d58e5d37c15907a394e10ec0b1fdd938716f61eb55464f539e6b595c015a53ed
+  subject edf0403667c88d9a98224706b4de3060a5c030fea9cc56d122ae8e35ae5917d5
 }
 
 claim operation DarwinSqlite.step {
-  subject f38663cf28bf3a61cb0e99792f0236049b447d6c07f953df23028d8632ab2276
+  subject 1c27584c59847c0495a1c6d3371c9ec5c901675cf813a71e0450e1445ba5fa84
 }
 
 claim support DarwinSqlite.accepts_text {
-  subject 25379c3f877d6ce88a5c5631045418876681c833df47e6fe46a4a36db79d21b1
+  subject d69761a3a6711889346b8b746c9aa4433ce84d56ff900643310aad75f066799e
 }
 
 claim support DarwinSqlite.all_bound {
-  subject 073595bba07dfc4c55cfb43aa5193b215f58591f83fb815fcd03f03a5d447307
+  subject d68dea51d130fa8b3a78adddc28a163fd74097d86864931706b0e56da0c4f7aa
 }
 
 claim support DarwinSqlite.append_word {
-  subject b5e0341148d1105c4540c106b374fb263b6723f1a3a1ca438e2676e77e505485
+  subject 587cf8f1068c74251aa93aa19b4457005f8c9431995fac7933309c8222c68058
 }
 
 claim support DarwinSqlite.append_zero {
-  subject 02bf45f1f20307f2cecc08b6dbcb8bdc3a8f38044f49a4f547d74d1e85424a22
+  subject 94eb15bdafe23b001af2780c8d369c12502f18ff6b927bedbfefac9d9907115a
 }
 
 claim support DarwinSqlite.capture_column {
-  subject e3ab0cbe2d7d3d261933b4891d0b34d3234e267d47f3109da40c02acce82a20d
+  subject b1aac3b3933496a9e4bd18eda0a54556fd402ee3c631ed4975b4f704c98ef30d
   root 0afcd9055b9e44a228a824893e53dd611503eb4100fa09daaadba3286b6debda
   root 3d2a73ee8835c9292d5c3c80035f8340c6bf47c9e1a5be91d185915029c435b2
 }
 
 claim support DarwinSqlite.capture_row {
-  subject 83ffdf4728d06115b5c9dece762210c803e118fb3496c95286071fd55c52fbba
+  subject fa391d3d8513d8cf0d308488eaebef50ca2c51523f9cf47217ff0415362b27ff
   root 4478b2b6dc23a49f94c1a581d3163b925ac4142dd74c4f4789407f07f65a97d5
 }
 
 claim support DarwinSqlite.new_cache {
-  subject 898fb7d64fa22255d5e267ad6ddadb181d9c6b341e401f627b18c0770e4c9cda
+  subject 8f9ee69534158ddf2a6f2ac01539845154ced4ac5a4b323435e65d53a5006d11
 }
 
 claim support DarwinSqlite.parameters_of {
-  subject f46c0d12c5310d1f9ffe97227c5e38cdc2aa1546a6ffc2a6fee4ea0a717888cd
+  subject a53d8c0dfd728092eb882b7484066a8f70247e7a8f954c47a0345903cdef3eb0
 }
 
 claim support DarwinSqlite.read_cached {
-  subject 5102a5e8f0b4c7ee1bafb8c9cd9d99fa43ae27134f456b89222840b712db2eb8
+  subject 3cd034fa5ae7a4f11ae2278decb08607f6295ba8f38b2a02d3e05f7c51f3eeff
   root 3a7e1a861e919360daf462bf7f8b69a84940bb7f67c2f9cf1940effe91979f64
 }
 
 claim support DarwinSqlite.read_cached_byte {
-  subject 8389a2b0612e15c0c0123abe802d9c90d33dbb81e50d3e50420dee46a879279b
+  subject 76528da6d2531ff0d347a50d38dbba33328a813e843998238a9703fa04aa7aaf
   root 64dd084ba5beb0bfea1270d4f32d14d4607386e57f16bd51328e3cf797be37a6
   root 29390d72c989dca190b6bf4a828884c565504ff07517bed78a2fb41d5b969b8a
   root 284e43d5f9dbaf254c916f065db814ddf6b661b9541c204e4042363cfa9eb7f5

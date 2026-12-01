@@ -1,61 +1,61 @@
 truss-proof-v1
 
 claim operation LinuxNativeStream.close {
-  subject 032c9d951aa5466622e9f150c93a053cd720eb2c09ed72f678223b3c9ed12c09
+  subject 875693adb5cfeb67a0eb56cfa946c4169462a3600be2379dfffe6fe810d5ca25
 }
 
 claim operation LinuxNativeStream.close_reader {
-  subject 6a725b0c0a2672b291018f3f4766bbb9ff8105be78d24089b35a4fd6984fd3c4
+  subject d3b9d91644f1222ae06435d4c671b169ee6941c62f32af5758976040d1049bdb
 }
 
 claim operation LinuxNativeStream.close_writer {
-  subject eec2d32492136d8fe02a5e757e2424496f9b4576aeda06280bfe5560522ed62d
+  subject d798e16cd030830a510c12b90f16d8ca3d3925cd5c3f3e40d485da23b850c4b3
 }
 
 claim operation LinuxNativeStream.create {
-  subject 7179d4d474828651c0a524d6d0381ffe27acad190849e29542ecc4cbc06ed006
+  subject 13ae160a239cb8cc0bf2c8534fdae20be459cc0635bbcba6240d0fbae9e5ced2
 }
 
 claim operation LinuxNativeStream.open_error {
-  subject 8ecd92a36357b5522f381dbec12b887b927d67fb7c94b4fb76b7a86703d2aa55
+  subject 5d48849eb3a7a290de2f6e58a19109af7f7b8477941315f538e3e37112093bd4
 }
 
 claim operation LinuxNativeStream.open_pipe {
-  subject b10ba91c342002f37d42b7be0b7c937df047c45f670d3cd194a45377e4ecff5a
+  subject 09e2c6ff75348ed2e4e2f7e11635ba50b7b079d2b937dd8412da2f41a48c6e4f
 }
 
 claim operation LinuxNativeStream.open_read {
-  subject 2e037f7331911a77eb942079ce09db31bc42a7cc02bbc3d040b467419a258896
+  subject 7fe8255fa0a5a0516bb18c2b8a4936025eb30032653ec64dfc2e5e2cfc3b63b4
 }
 
 claim operation LinuxNativeStream.read {
-  subject 55f9865ed532b7a55ec5257b5a2d634b5dc36e698e43b39c3804788f866e7cd5
+  subject f23a9000dffad4b0dc2d35c5e848e0843f5b74b38a3a8f56608ab0de05c6d462
 }
 
 claim operation LinuxNativeStream.reader_open {
-  subject 93d8b4fd68b5beeda7bc7123ef7ce7b863355417f718b00256c69628cefb06c7
+  subject 0cf5cff018a11d4dedb2d71bc8f242a7b2bafde7ffff8c0be32b3324798320da
 }
 
 claim operation LinuxNativeStream.write {
-  subject 725b49d21788b48ae65aae057ce68ffb793a346dc11428e1dac4396d46d01fc9
+  subject a850d14dfc83d93706f76ba3f92a05f11ad0b2485855f19157388ba688801e36
 }
 
 claim operation LinuxNativeStream.writer_open {
-  subject 6d2ca2dc842f68ef5b52751a014e252afc6549a8dc298747e0aaf8dc35f52637
+  subject 1b6aa06ddefa565ced1c46dd473ecb3f4f5adda96458bc22a9d485dc2a1c5cc3
 }
 
 claim support LinuxNativeStream.close_descriptor {
-  subject 6e093acfa6dfc642093b88bbbfceacfa8d8b59b899f54e3a337331554aa411cf
+  subject fd0809c4303013c29440388f9b2ed8500cbd0750ecb26d224e5e9186d2839ab6
 }
 
 claim support LinuxNativeStream.int_error {
-  subject 16d6a19c68bbdcb2a2a819136bd644213d1f25424493002903862f854b900a6c
+  subject 2305e5e5fde708647bb447772ffe8dca0d21b5701c2a3a860c4ff5acec550dd5
 }
 
 claim support LinuxNativeStream.path_valid {
-  subject 8dee5e5d14c69abb3ce86089fd271c6b39c13d7376dc7eca0adcd66fe5e2e105
+  subject 0c2799558eac54f652e06c89e753fed3aa617275f02e7a73e068a4d578637688
 }
 
 claim support LinuxNativeStream.transfer_error {
-  subject dc95c6d70f53e2b05a48c17fde0b1f1cf88a34921505828e737df1fa1859fa69
+  subject 2b3bf9a5758e0aa60dbfd7038f7962cbda9ad84ab9dc8c2746a785d22e53ae35
 }

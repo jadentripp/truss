@@ -1,13 +1,13 @@
 truss-proof-v1
 
 claim operation DarwinEnv.lookup {
-  subject 9e4555a8c9c8c840808a12600610c427c8068d2a4bd250d3e785429bba7f1f12
+  subject 3bbb1cfb0b085ab212a350222d55c7070db54012fb5bc951884035dca35b1d7d
 }
 
 claim support DarwinEnv.copy_value {
-  subject 1c02a4928ae831666a60f203131fbab6bef5e6b6c0eac4a6719a5ab9fb406731
+  subject 7fdfe257c98e4e6cf8bbb19a4cceade5da210533c53c23c44226ea93ef34e5e9
 }
 
 claim support DarwinEnv.measure {
-  subject b0e9af392d08b72962aeac9643a429c6a18b36203ee8ab3ad346f45d9c3579c4
+  subject 39e60349aab3244ed32142b89830ef34a4d5c4b7c90421301d2cca73bb24e4e2
 }

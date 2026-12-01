@@ -1,31 +1,31 @@
 truss-proof-v1
 
 claim operation LinuxFiles.buffered_read {
-  subject e8f8989e824959a3358c4e23040e385d9736619ecbb6b88e45d86c0f506948f8
+  subject 2c038b55eb54d859ee92303dea57acf8515bcd17bfdde0e22f5db4609fb4e50d
 }
 
 claim operation LinuxFiles.buffered_write {
-  subject 240580fa752364da348745c9a7d2a3799d4d95a1ad5185e105185139e3349881
+  subject dc6ffa9ee5b32f5f69437c77ffeba512b803a027d6d0a7095188004db2494513
 }
 
 claim operation LinuxFiles.close {
-  subject a8e71e84131f10cad9d8f44a6a4adc3d9ddb8c5a5cf5b4a80de0bc52c7f6aba2
+  subject 5e84ebe47a9dc45726aaff330b6748c370f488552b469794f6b5a4a155eb60d5
 }
 
 claim operation LinuxFiles.close_directory {
-  subject 302b4ff589ceb79e59063ae5c49de2a97acbdeb5dc10ba2ae27459e1d1a92f3f
+  subject c3a93cd5682f567313277caacb9ced2ace3cbeb698414be43848c81ac6a0e5f8
 }
 
 claim operation LinuxFiles.create_new {
-  subject ebcb5e3e3671c4650f5d6709ac94301a1b37b04bc1e62df8f95f6676356340bd
+  subject 1a0a8f80ef07e1ab3359bb00b4133d7d4961cd18f963931fac463f70d3e484ad
 }
 
 claim operation LinuxFiles.create_temporary {
-  subject dc907779e412f336d8872c9dba436520fe1debca0aa5da282f0930be359f881d
+  subject 9741b4cb93b1a116dd89b135ba74dcd29a2463f6daa2f4fae23640332a154e99
 }
 
 claim operation LinuxFiles.directory_entry {
-  subject 6adc8bb5b5735ee9ad0fc809f5528adf47f8bad24b7f5ce711279bf86ac088ab
+  subject 576cf4a88f0cfcab09d1109e13cc0e08f4d8d6617202db2b48ba79c0573daea0
   root eaa56ecf37a529b43011b14b0bc3c856c0ae26784ac3fe3e0a6eadcf47620fa4
   root 7807753faf0cb220ea3585b6db2d0363a1c824403ce5938ddd54b97224371e40
   root c3e4e93ae17779e5a9a6bb90ed15b2871afaf6613d284baaf0a70c319c0d6a03
@@ -35,178 +35,178 @@ claim operation LinuxFiles.directory_entry {
 }
 
 claim operation LinuxFiles.directory_open {
-  subject 8f349358fb8d9a641efb6504d2ee41fbf0c68c376d08390dbd615c52375101bc
+  subject cb982fae2d5a573dd61ef57a5196058d0fe627ccc03d9b2efd5fef59e75242eb
 }
 
 claim operation LinuxFiles.make_directory {
-  subject 656d520e9fb352a6c206e92fd3171d8adfd3967c4e5be717a5585bb2691b4ce7
+  subject ce97fc59cd29a91ad0aa09f7f63bcaea73224bba026e021f04cb552a558b8c4b
 }
 
 claim operation LinuxFiles.open_directory {
-  subject 87e4683924f2894ba88392bf1470719d52e9e040b5f71f110c75b8471e62e8b7
+  subject b2c121a6f96765a919d6d8c4586dac463c4e5f2ee1dbf945b4ee269560803025
 }
 
 claim operation LinuxFiles.open_error {
-  subject 92747d577351f332e406ce36b65607d6231507dbcc9459311166e53de143b401
+  subject 1768769f15b7f5581db69b96a0885b56b5dc7e766edd26b4d93baca7683c8dc0
 }
 
 claim operation LinuxFiles.open_read {
-  subject 436b9f79d0a09534f2cdc4af2998125b652d8d811e5c637ab445584dab1873a8
+  subject f06e5fb9fd4f74b6a442887ff995a220353bbd0b1f6e0439e02f2c86a685851b
 }
 
 claim operation LinuxFiles.open_update {
-  subject c246a99c9d8e47aed4e2b4dcc93bc0a86e1f9a9e5decd4717f5a52c982659f44
+  subject 77ac9c152a5381757e299a0d20a7b0b09ceaa596f4e4b2eadc6a4e31d988af4f
 }
 
 claim operation LinuxFiles.read {
-  subject 8ab8acc0b5caf2699b3aa0b7d302b6f5c7e2d82dcbec87e14560bece25d17410
+  subject 3de53047fde534633eb69b0804cfccffe2f5804c96f58ded5ef7373b1aa061c3
 }
 
 claim operation LinuxFiles.read_all {
-  subject e4333fe674ac211f655ba73170fc4629dee7c08ea2b41d4619cfa94a0343c740
+  subject 701730f4890d7599086f4bbbb992813e1eeae65a948e65cfc50d67e5a8481408
 }
 
 claim operation LinuxFiles.read_all_input {
-  subject c848b3a384c5e871fb92ed563a0313cc3b119a2a6a12e05fc36938c0b9d6c063
+  subject cda80179c55a86372d1f24b55641b95074de105868c52104536a62945ddcb107
 }
 
 claim operation LinuxFiles.read_at {
-  subject 2b263ce98699cdb41b441b8441e1742301942e31d77f43dcfbc30a312f457da4
+  subject e43519578412e094845ddfadc8ea41ab4c96965ddd445319e313bc94a720e25d
 }
 
 claim operation LinuxFiles.read_at_approved {
-  subject 5e443d6b259b2f810c0690886b1932696d2450629d37b1c5747a5917d1dfab85
+  subject b0667b3b4ebf1735ffcc990e937f4d6f1c6780b4487dfe92c39fd4174c551ebf
   root 4ef1aa315ac77a464741b5f86e04711819b1cbfbbf50643d40692e1cb6de3790
   root c9e71c48e3087fc3d4046b942885d4088030ebbeed8393990e67e26d02f7eea5
 }
 
 claim operation LinuxFiles.read_at_stable {
-  subject f0ef71a6c2e029aac9657bdc877762df015abe5e4a1f2b4a5e34e53eefac39fc
+  subject 81fafdd4de5c18757a6d28284129957bf7a5af57f625a652feda8d480f84a70d
 }
 
 claim operation LinuxFiles.read_directory {
-  subject d4d68cf48fbf052f16df59419341af7fd332b7e87bb30d662df1f4c324904797
+  subject 94650f99fcf0936d0a102ec10b7ddf8f4080377b4e2fbdf1360f02567d4223e0
   root 54bcf0d1a1051911e33ae3396e22e9c8ba7935d5546cd80d2fe6fdaed01a108b
   root 0f1d1aa8e382787862fc54aeaa9f4415a5b74384f85be95a0067ca9eb511518d
 }
 
 claim operation LinuxFiles.read_input {
-  subject 2a3700828d82ec456922efdb1f5a721dca49527205eb2a8d2c751ba19cb090cc
+  subject 2cf8024b39875fa447308db527cf5f4630ce60b4a1437babf78f041e68cb5f46
 }
 
 claim operation LinuxFiles.regular_length {
-  subject 1ab609d4443875dc292c6664bf6f0fa7201646c1e76f705c170d6567232c39f1
+  subject 6c90f70e399727bd5030b8e35b8ed9b9e8ec9c777507d10fd4f2930669f90928
 }
 
 claim operation LinuxFiles.remove {
-  subject 44a78bcab5c043fdc8255d2455365bd8094b68d92e08bed06da6f0a45d042e10
+  subject c3f382aa83ffc7fc7fd1f04d38edb2c90241a02f096a4227f8bae937c8adaf88
 }
 
 claim operation LinuxFiles.rename {
-  subject 2657ebdd3eaf9c18a039c82cb1091243c0650ebba803b996bc4d1cc170b39173
+  subject eb479b8f665899314360da3410b8a4bcfc13c0d4fff955c15a7cf04a9ce93a15
 }
 
 claim operation LinuxFiles.resize {
-  subject 92719adb0d02d872b08ff4623fcfd0cd994e6b2e60d9b03c8f38152719e498e5
+  subject bc1c3cd19ba89b6a3f7d93b7f8daf1f2556ec0ba64787ee345765cb17cf08c7f
 }
 
 claim operation LinuxFiles.set_executable {
-  subject 145f19c21d3a67dcc780898131bba7410d0e08a3529faebc0fbab3b2991edb68
+  subject 143aca842394079fd33d8addda136ba4aca4b17d656ace407918b3720bd57bcf
 }
 
 claim operation LinuxFiles.stable_regular_length {
-  subject 1c557ba55fe66748f9c8e3848a312cc4fdefe6d28dd39ea6e63815048d597179
+  subject cc16389b21898e005142e6ea88035d227eb7f03bd981fb9826f4492d3607da0f
 }
 
 claim operation LinuxFiles.sync {
-  subject f90989f6f3a0eb325d0dd3d211fe0ea0e9e417f31dca0a2917095e8b9732a240
+  subject e818d54d10781b79fe68423870ff48ded63c62f21f6fec3b14a8106f3458e7d6
 }
 
 claim operation LinuxFiles.write {
-  subject 964e2b498038ad007dec71ce35fb7d286c17315e3f08e0bc063e872d82229584
+  subject cff2aa9b14939ea69829aa46d7d31e775f65016926affb7348ea48f9d6a1cf70
 }
 
 claim operation LinuxFiles.write_all {
-  subject d37f1e77567b16b07e1d70b50a57cd9df5148d1ac6c63b4888dc200a1d805bf2
+  subject 7317b255734e82ccda5422c4fc01ef7d13cd2477236be973e6e72f97894fb976
 }
 
 claim operation LinuxFiles.write_all_count {
-  subject 8b527fda51e7b1607f3f6fda393d0b561047903d44457582767a43fb03706d9d
+  subject 4c3c86618a99fe4ab31d3171feaf9f9f4a9e850cdb50edef50eae44c2a5f0661
 }
 
 claim operation LinuxFiles.write_all_error {
-  subject 5ab6f869ebb80ced8f30d16f3e5e090798b8b8ba697dc63bb80a99961e6fdd59
+  subject 1465312528a5ac6b192c32308216dffb747310ac2dc294fb9bf0ca98391c0db5
 }
 
 claim operation LinuxFiles.write_all_error_count {
-  subject 374fc1cc25e4efcaa4bde7c3683bb225c4f4a6447a78d4130a2144e6ad3db807
+  subject 36ee291afa52359b33e077651e133346170bdefcd3baf09c8e481139bf11bec7
 }
 
 claim operation LinuxFiles.write_all_output {
-  subject 854bf8af2d4cf5f798ddf061e2205fe956a0d00aa016ba82653b2a7d8fe4d954
+  subject 5b05308d1e29f833200a5a97d9dd611e8651c3561ee1aa1d7edd82e9518506c4
 }
 
 claim operation LinuxFiles.write_all_output_count {
-  subject e640447fc63caed62f41bb1f0f2b502a3faedfef4b36bc4e856b9f8fb494ba83
+  subject f8a5345bd12a93f3f5650eba37745a8e7b46385781ecf53373a64a7925ebcbc8
 }
 
 claim operation LinuxFiles.write_at {
-  subject e5b75de3503c273bb81607013cce693719e5219e2d7b119c6376b77565cb8198
+  subject cfe88266295cad6141449009070682d1db0de16779215a260107c9ed90d27a3b
 }
 
 claim support LinuxFiles.buffered_status {
-  subject d9e5b8b8e8cd315ef20cc787c3c5b621c88889e02c2bfb20d7472db6e26dbbff
+  subject a675a7018b239daca3bf992c9c09ea9e7f83bf8d1cecc30af3d450dedf0f4da3
 }
 
 claim support LinuxFiles.errno_int {
-  subject a02d3aa3e1ff93dc6a16b834057efc11d677f60c13a1c113ac3b970278f13cea
+  subject faf219755195d0319938b7c5204048d0548d6d5bf0802624b20e8f137855d54f
 }
 
 claim support LinuxFiles.errno_word {
-  subject 6138b993f97583fef5a2a390d4468274d7ddcaf1fd6afada9d172f9be2c67b47
+  subject f4be0508870f490295abdc7d6a0590f87a3a7f3cabf4ef99d89018602ce4afa6
 }
 
 claim support LinuxFiles.failed_file {
-  subject 3b0b811a9f0fced5a886ee778d2b89e47463b6cfcfe0bc679293ac128b88fae7
+  subject c120df42ae93f209fc4681b2a0448daf68b23301fb5a5501d3e960d203cde896
 }
 
 claim support LinuxFiles.file_extent_fits {
-  subject ca4bef0ad902d23fd431642b502677abb98276ea9c1be04fdc39a971382be6f5
+  subject 0d9ae4e30eaf39ffb934ea39cef139ebe07b05f91e9e4a37eeeb8d8ec45cf274
   root bf93176e2f02f3a2d25498373e65cf8b3d79012bbb50944d9bab561daac43142
 }
 
 claim support LinuxFiles.open_file {
-  subject 2657c721cef4b2e8a70deb95a13c55a35252684d1cb8d11aeaf22d6ef4f4ba4e
+  subject 16a33a3425ee1557d41a1b9006b8aa7fb5ba2337f31fc5b970349bb54586dee4
 }
 
 claim support LinuxFiles.opened_file {
-  subject 15060dc61de3652da62d0ceb82e6299bb49e8ecb8bc59ab4fd9faf61098aba23
+  subject 09c8ed02c2d5ec362f34d772b8ff806a7fb8ca27b1f72b179bf9b318d4917c81
 }
 
 claim support LinuxFiles.read_descriptor {
-  subject 070e1b27d537d2c0065a3873e6c26e3a70b0f09872ea4dbd40f905e0e5df706a
+  subject 46d8060091a49a03f03cd5e00407b413cf1e800d257e033bfb8a2eed2d442327
   root 0cf7112d7ee368fc0e2ff89253621c7870d8b38204fcf6a68f8d82337449cb67
 }
 
 claim support LinuxFiles.read_extra {
-  subject e8ea729a7aeae99051b3e4640c9ed99e81ae4faf2dfd689660d1c4290c4ffe70
+  subject b325405f5e804d361a36c1f72b28163a9fdf2c0deff8c375de829a23d6d51012
 }
 
 claim support LinuxFiles.read_once {
-  subject 269323d02bca73e5253fd1e5107bcbba048d93c1f8156800b283b622e57f6c9f
+  subject ce8bbf3a22298dcb36512f7a636e2a91b8574a43e5f771859a2520ce4cb8b84e
 }
 
 claim support LinuxFiles.transfer_status {
-  subject 52d34f107d08428f5381b7861930369eb86a36f54d14184c1a0458637c3cbd5c
+  subject 03ac04b54e0402d633e95251305584494cc739b31066f4dfa6017832d97bef65
 }
 
 claim support LinuxFiles.write_descriptor {
-  subject 07846d1118b985e4d6a5d61b4302f2aa09191cba53ae752825e3b95c46149c49
+  subject 4809c01b0e263cae72c41f94f2503766767bdc94b7391333b231bc97e3782a47
   root 0cf7112d7ee368fc0e2ff89253621c7870d8b38204fcf6a68f8d82337449cb67
 }
 
 claim support LinuxFiles.write_once {
-  subject c411c51217528a56797126738d83d46cf9ecba93490d1321d07cd12e0a951ef4
+  subject 7077cde2e3e8b9ba9fd7ab6c14b9e3ace03c5eb1f6ba4e66c6b1526d916ad998
 }
 
 witness affine 4ef1aa315ac77a464741b5f86e04711819b1cbfbbf50643d40692e1cb6de3790 for 0737284208fde57844da6e7bb6508a93241fef84c6bba5bede733b510c79b88c {

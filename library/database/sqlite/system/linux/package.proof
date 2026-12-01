@@ -1,107 +1,107 @@
 truss-proof-v1
 
 claim operation LinuxSqlite.begin {
-  subject 7048a5e65f6f609f8dcda5aa01b657229e868f3a63d767360af2750b408b06bd
+  subject ef087a51ef548fc4faeba431657a95ee70c7e926eafd26b2ec6d0c09691275c8
 }
 
 claim operation LinuxSqlite.bind_bytes {
-  subject 258e3e6334b1baba0028f931c49d8cb3c9e59df6445ad885bfc6b5e41c9b5be1
+  subject 117ff4e3904788c9b44021a0c3d6ea1775573d23211ad326665081881820ff4e
 }
 
 claim operation LinuxSqlite.bind_scalar {
-  subject 55a364b387ac9df507c2dcef9c67e0fd80cd0f803e5eb9a7cd32a8fa1bbbf425
+  subject 8049ee1bdd0050aac52972e42e95d8fbf713969b3747ed6a25f14e1782c95413
 }
 
 claim operation LinuxSqlite.close {
-  subject b9b859ea059f149ce3155f123d5a0976e5c8b60f8271b5761aed3d19bfba6475
+  subject 6babf43962a55788109c037adfa6b3a847080a97b3d42b1dc5b201975d4e3297
 }
 
 claim operation LinuxSqlite.column {
-  subject 1bfa7c3a0cfa477c8e7f7a25e83d149026809f306f428ba3f0c1aa043d56c8a1
+  subject 399783ec3eddc674cdd89aaccdd3e699d7580b2766c1e49e806e4ef088c8da25
 }
 
 claim operation LinuxSqlite.column_byte {
-  subject 42cf38593f8fadefb51c8465cb38ced9a1a6da8f6af4d49edf23c4cbe61cf16d
+  subject e91d2fcf81031bf7e2c3f76790772be43551e898955f2ac30885f0fb2851e199
 }
 
 claim operation LinuxSqlite.commit {
-  subject 0311dd095b603487b758f166f5ef9828277867e0a5f17ac97f2709747243553d
+  subject 050a7fa8754e1f3217fe5f8192a0127bd815adb43bc2220c580f6fea9a3a8953
 }
 
 claim operation LinuxSqlite.copy_cancel_token {
-  subject 967279a932c7734364000c60d491b3fed89b101329ad6631920a8471808b6acc
+  subject 53166982488e2ec21a70ab4a9e5199fb8bc201078f33cca36820c3073a3291f1
 }
 
 claim operation LinuxSqlite.finish {
-  subject 984f654540bb7fccbf5d0c805f964c394f68d05a32c17d550410a9a0cab49204
+  subject 626acb0c5dee00e7738036c70aebdba59bfc33d05aab6629442cdc692aebbea5
 }
 
 claim operation LinuxSqlite.open {
-  subject 88e64a6b3e43afa9729de7ae07b2eb6073bc117c13c1580846ead2c5d20dbf60
+  subject 7dce3520a7ee7ff98bb18c1872a1edce6c5d0ce59cc14a84ff1ff8cce66e6aff
 }
 
 claim operation LinuxSqlite.parameter_count {
-  subject 9730c7a8b45fc81cc0cf20202ba2a96802ebffba988b46df5ff3853633b38ded
+  subject 96431b94154b6b46981f173592e01ce4ebb7e3b5bc5d646bfca046d895fcca70
 }
 
 claim operation LinuxSqlite.prepare {
-  subject 3c9c62df7880698df371a38aafcc67963d8bae392fe707f2c9b6d4fa5a37d298
+  subject c9bc4737455481b8f256420d2fc99916bd633b58fec31baa0871fea5a20f7c3d
 }
 
 claim operation LinuxSqlite.request_cancel {
-  subject da5389ee83669b5f018edd8f8dfb8b106981000043fe37b890d8f7cf08984429
+  subject 45999a7d7f0ec4d365e377dfcac90cbf403f45531845948850584724103acdbf
 }
 
 claim operation LinuxSqlite.rollback {
-  subject 25d2df062e15632572f94a15ca2183c5f3668b59434e97add126f0b1ef98c286
+  subject e8d13a3d8fbc4574e179e9137174b1ca5a76a26c5716daafa60746faba2b8ebe
 }
 
 claim operation LinuxSqlite.step {
-  subject b8596f435bcf3fb21616bdfc112c673d40af5395a9fb27cf9c6618195d83fee3
+  subject a60a3e65fdc669399fa5c199417b4c56c465b69e612274873dedaddff45ff5d9
 }
 
 claim support LinuxSqlite.accepts_text {
-  subject 9a853ff99cac010b71908057adc307cc6f9169a409b9a3c55158a01a9f6d9915
+  subject 9e1b5a317b9e54db57e3b23fef44df66adae025ffd2d3f882189d68d96d1273d
 }
 
 claim support LinuxSqlite.all_bound {
-  subject 3a9db31dc5386dd3433c389134456f1a57aba78778fbf2073bf8e97a56e705c8
+  subject c9f3d7dbf24cd6be11e1450cba0994cb94114e5a3082827f8cfcd02820e0d467
 }
 
 claim support LinuxSqlite.append_word {
-  subject 855e4d340fae6e822ea01972d3a598f0f27cbb26ae7ae87e54a091498fbb002f
+  subject 20a542b87e3eb1dc2edd7c3b9f78092e0213a2d863f22864458c5d8b547c64c8
 }
 
 claim support LinuxSqlite.append_zero {
-  subject 594b340a80ad6438081eb0130114ca55af60a1ff2823212ee9d1a44359cda786
+  subject b7c698857d9bbdb5b6d831879576b51095631c0650bee146e48c8e15ce2e995c
 }
 
 claim support LinuxSqlite.capture_column {
-  subject 800dd18df14be752af96b19e489e7ea65b31eac59964c7bbc5175656d7fb04c5
+  subject 73e544e11fc1148e6b603a0d406978c8e96903962d8685f4a337a861ac5ce781
   root 0afcd9055b9e44a228a824893e53dd611503eb4100fa09daaadba3286b6debda
   root 3d2a73ee8835c9292d5c3c80035f8340c6bf47c9e1a5be91d185915029c435b2
 }
 
 claim support LinuxSqlite.capture_row {
-  subject c0828297b8d01612eb8ec705d807d8f1db0df1059372f7d0e251f3e7bb1c4318
+  subject 6374f8ed75f4906c3d39701777d05026611afedac364dd8bb735f24e55ad4050
   root 4478b2b6dc23a49f94c1a581d3163b925ac4142dd74c4f4789407f07f65a97d5
 }
 
 claim support LinuxSqlite.new_cache {
-  subject 4a791b79d857e566f870b3e618cfec94de7c4dea341d7838bf953a297804317f
+  subject f27f85d731a047b6876e225b240c1ada9402f5d8370125ce90c42a1494cc4801
 }
 
 claim support LinuxSqlite.parameters_of {
-  subject 8c0a6275feb6f3fb70381d5a13003f7a3a84ae7bbb706a151a161ff87e3906d4
+  subject 5bf8b1e65990656629cf9d429396fd35aaef2bcf7d4275940d4200ed34310e4b
 }
 
 claim support LinuxSqlite.read_cached {
-  subject 84e09e3308c825afadd7beca23dbebb73e76d0fec074a2a7ef6ae83b6af865ed
+  subject f0a894264ce598bf3c11c260fc549cfdf90881849a31c5685d9bccb2f37bfa4d
   root 3a7e1a861e919360daf462bf7f8b69a84940bb7f67c2f9cf1940effe91979f64
 }
 
 claim support LinuxSqlite.read_cached_byte {
-  subject fea49ad2f615fc18048c1b8526e6c8f471b30ac0cec822d7d4b183f17ea1fbd9
+  subject f24eef8d91dec81c1d8bd2b81b63a80c00edb04598ecfd0a9643fe4b7109c43e
   root 64dd084ba5beb0bfea1270d4f32d14d4607386e57f16bd51328e3cf797be37a6
   root 29390d72c989dca190b6bf4a828884c565504ff07517bed78a2fb41d5b969b8a
   root 284e43d5f9dbaf254c916f065db814ddf6b661b9541c204e4042363cfa9eb7f5

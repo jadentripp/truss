@@ -1,29 +1,29 @@
 truss-proof-v1
 
 claim operation LinuxSqliteNative.close {
-  subject faecbe0a26b3749392ef43dbf3e836526486feb1bdf441727ea61287e7dc58e7
+  subject cac1c376e63cf629efc2462a7837c6920df79a2daf1a917bd8fae1276d0ae3db
 }
 
 claim operation LinuxSqliteNative.database_ready {
-  subject 1199c643f7846c737d573e6a82eb2f978bd6e4ceb1adad0ab831861ba25f8d95
+  subject 1b811e9466f8c40c2f476f7033e7d2c1073576e5312aaab457d1925f5419028d
 }
 
 claim operation LinuxSqliteNative.finalize {
-  subject b54b99a81040cc9e6b56415c62994996f0c9c46775e0418da9acdddd0c4e2c3f
+  subject 84f96367ea63b4fb9adc9aefac5abe9cad2fbfe9185d8bb0b5c4b1ccb7eda609
 }
 
 claim operation LinuxSqliteNative.finalize_status {
-  subject 83101f97ef5cca43bcda5b8780abc65745df14109c94306773cb068b1f335c91
+  subject 09a7ef866e900e3e83b5f302ef91a545ffd4605643e09b2c898a5df477453b72
 }
 
 claim operation LinuxSqliteNative.open_memory {
-  subject 2b19d5c9a7ab8bc22e7433bd915a090d45d8f0cdb5c3700d525bc1bf47e50ec2
+  subject 9f96a8828ca153c61c61eca48aaa5824ed302d842285eb377dec05c86b4fac07
 }
 
 claim operation LinuxSqliteNative.prepare_one {
-  subject 7c33650f37001307f1f1ed249163aba8e706dc56fa04fbf0f5f5dbee1d51f7fe
+  subject feb906471478e6c4df8392953e9a6cafa97f29e76b3e2d8bab42a8b4efde6d0b
 }
 
 claim operation LinuxSqliteNative.statement_ready {
-  subject fe3a5b27a6a9a72981a081e972d8e685fcaff1c7ff7f1a4f1769fcb0a7eee34c
+  subject 52a6a67f96938d8b6b12e201769053bb0e370d1c0ebab921d6e0b8d16d809b0c
 }

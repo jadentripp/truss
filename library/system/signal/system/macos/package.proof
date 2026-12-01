@@ -1,53 +1,53 @@
 truss-proof-v1
 
 claim operation DarwinSignal.blocked {
-  subject 7df3569a8704949108b5e1955fc17813531259818f05aafccccc0942522fe6b3
+  subject 53d10c532d70c77fd87cb635b0f4d35b0c1777088c14398b3562e632f39d0985
 }
 
 claim operation DarwinSignal.close {
-  subject 711daf6e1f83c81200989c1c853540b014f54ff0ffc46b9dc83cc597c05ba47b
+  subject 3c893842aaaa9688a11e4c0797298925101a36df81c492d791cdf70b6574b421
 }
 
 claim operation DarwinSignal.include {
-  subject b0ce0d6cacb98ba2a7d856498d735ff9db9a7caa9bb85e8c65b3f705fd33ae5d
+  subject bf6e04d158238d9e567bb45eaa67ba2f04beda1e5b708828d212bdabcb110c79
 }
 
 claim operation DarwinSignal.open_error {
-  subject f8108da0d2977d744f0d10beadca73203a6cdb003389d60c20a05f0452c45ca1
+  subject 1557fa2e09bf02af004287944723bdfb775207a50cccb0239d93f4335ffa7cb7
 }
 
 claim operation DarwinSignal.restore {
-  subject 2c8c4c0c319ea5370ffa72033f5a282f7a592030fb8302ba19864d496bdc177f
+  subject 369cc27dc34a12b3d65672296c5e0a2e75aa3923783bd7c09e39aa419d72dd74
 }
 
 claim operation DarwinSignal.subscribe {
-  subject ded6fbe2ac0c74e8a5775783bd20b2468d290da078bb33d99c38b74e840c4bdf
+  subject 8011451ed20056f1ce8de38a30a17f4026cfb5f6d98ae4791d6c2075c422b68d
 }
 
 claim operation DarwinSignal.wait {
-  subject 49fe35cd165f9727a15ff81eb4737fa951d690a2fedf1d44fb731cc60ad58c93
+  subject d69edc66f714d1db36a1338e694cc2d88deac586f0081ef91c5c1a078db10811
 }
 
 claim support DarwinSignal.call_error {
-  subject 7529aa11a03321ea43509805b1ca366f5c16ca3ee91425ddaae70f7db1c6d94a
+  subject 10e987f702ae44183f2e3e5f35fe946428734cf7950284a3a003dd0b0d556084
 }
 
 claim support DarwinSignal.error_code {
-  subject be9a6d238cd4d06a44666422ac5e7bca5060a88d4e10e5e3c30a87e5dfc2481a
+  subject 4363778cf0dae8df8ebe4ea955788ff530b66bc2700505d99440e8ae549f5743
 }
 
 claim support DarwinSignal.release_bits {
-  subject 2cc6f4dd0fe1bf93b455bebc7cf675bfde78f05c24bdd6245a8f5e3902e53568
+  subject 0d6eea87f17bb1d79642d4729e5b992e63d737dea5e2c18af9870678ca86c44d
 }
 
 claim support DarwinSignal.signal_bit {
-  subject 3632cdc87f1bfe8035d1216d526ff671b197efba283b22dc0056171fc5bf5cf6
+  subject f620c8b62485afe8b70176768926ecb7778410bcaca2976b52a3737f72eb9475
 }
 
 claim support DarwinSignal.take_ready {
-  subject 408265f59bf93b42633932d423fb912598bcb14857837b55dc18bdab5c8a0ad3
+  subject ed807ed15c9c336e211d110d1f21d0db759e7d17e49473ed8c2bcd6025970976
 }
 
 claim support DarwinSignal.wait_error {
-  subject 972930c8d29e94db069d67c54cfdae2b92ca74738cef2a3cbf4dd2aad37de4a8
+  subject 39c181cad2730176406c5337807378739d724c39ba24781b0b38e0a83e749c9b
 }

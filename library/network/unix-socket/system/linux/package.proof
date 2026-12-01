@@ -1,178 +1,178 @@
 truss-proof-v1
 
 claim operation LinuxUnixSocket.accept_until {
-  subject 37461f5186abb606ea5d5009abc5ff248b0c81db2c1025bcdbd3a3696f11f5e7
+  subject c4981de6a4bd4969ed0f98c3e831ff4659685e5335a2e968cc69922aa96c2b00
 }
 
 claim operation LinuxUnixSocket.close_listener {
-  subject b54105613239915cc6178f5639dbae6bb1685929d0ab263153b58145b4813c6e
+  subject 47e3c0830deba8748df52209320bbbb2d0360b6cf2721279f19ad6351b1b750c
 }
 
 claim operation LinuxUnixSocket.close_stream {
-  subject e95926dc2ff7c825f0a025c41dc36fe02c597613a83d920e2d705985dcf97253
+  subject 0b7455c1e55d6c5874cc25fe2da42b59230e0a11dcc85549bb988c2c5d050cf6
 }
 
 claim operation LinuxUnixSocket.connect_until {
-  subject 83d4e58992e0bd640ff3a0d0478ad5ed822dd2eec36353b7adc0fb98c629a8bb
+  subject 2cfae9b329d23d3cb4aef183519d9109dc2ce515b7b2e662f2267b1281f9b791
 }
 
 claim operation LinuxUnixSocket.listen {
-  subject 88d0af406e046fbcf461c91a62acf733a9cff5e3bd7b2a593f482cb768f60233
+  subject 15c368de18b473b5fc69ba61009247de0d168016a01f1c50f6f0cd96f0f2d5df
 }
 
 claim operation LinuxUnixSocket.listener_status {
-  subject 829647cab0637cb1a5d38bf643d0036c711a8679e9f6e5251e7534b7c9e9aa31
+  subject dc09d173a63dc13cf234578d79549327b33507ba0418f74828119e8345dd13cf
 }
 
 claim operation LinuxUnixSocket.reactor {
-  subject 1c80d86c63b01b083f92bd44781897da904708a7332c20b990b26e7ac4f53444
+  subject ee3cbe3dd2e9ba14fc18816ed0a57738c4447fde882873ecdf1f6c908690f765
 }
 
 claim operation LinuxUnixSocket.reactor_accept {
-  subject 869d07fc5e4fa486118aad1156efc3fd13a71f5fd1763a77a23abfa21544837b
+  subject b3bac4d8454189ffa6cf3d78fa18ad6505f099d9efdad40acf5e2738497bdc69
 }
 
 claim operation LinuxUnixSocket.reactor_accepts {
-  subject fea2836bebd699403e0b23bfb5f40681a606059eed4d1a9ce9948399127ed483
+  subject d511d6249afb55845dbdad89301937dccded90b8c2f2bdaaebf51fa5d8bbb9a9
 }
 
 claim operation LinuxUnixSocket.reactor_close {
-  subject 73fb07cffae30e67894ba4fd4dd77a575a9ab88fee8740f6e69d911b11c3143a
+  subject eb1dffe6b1ad4fc1b305c0ffa7bb65d1e10f0d48fe7dc417c9e626c2a8892ba8
 }
 
 claim operation LinuxUnixSocket.reactor_interest {
-  subject 8fc6e16a4fe9229432c428a6bdb8f4be31546ea95152db829f2e38f99a02ce29
+  subject 4e673c101b42b88a19a50af7fea2fe9ffd4767714563ead959679afb56a25d92
 }
 
 claim operation LinuxUnixSocket.reactor_receive {
-  subject 446e9142461bc93055d96e40f758f39a98ee5fde279020cb67548effdbee3191
+  subject d3793f462b4422d34f8b6e5a1f873e7850513f0b82cdee3359867d3bd532fdd2
 }
 
 claim operation LinuxUnixSocket.reactor_retire {
-  subject 97b1b30b558c2b1d0a8c7f16107efdd98b2341142fd400d1326d301c7721a620
+  subject 89585800c26ecce46722a671535368e27916afa7b182f9c3070341c3d20fb852
 }
 
 claim operation LinuxUnixSocket.reactor_send {
-  subject 200b96d4344dc6e76cfb5a692d6e203892e0e2dd64f3bd1e969efbdabec5ad72
+  subject 1f5ca9c06b1783ee986e598284b05ee6180f788627e8403908f725825cba5145
 }
 
 claim operation LinuxUnixSocket.reactor_status {
-  subject 7fa07ba9b0510144c11b67061423b99750e4eeb6466627c12f07cec7f37743d1
+  subject 0982cff4977225d66d61189afcb35eb88b283c2bea6ff94f51ae3ff54497e008
 }
 
 claim operation LinuxUnixSocket.reactor_wait {
-  subject 534fcecb201cb543e0b2fd49d5c2a814a1a2487a723e290f45be58edbdf93837
+  subject c0690e7ae0c2beff07a453140764682a84ec54615fcac2874317a27f3d0b4aee
 }
 
 claim operation LinuxUnixSocket.receive_until {
-  subject eb5046e44ae77d55e95e9a1d91ce18f7dfa5d37047ee3f086d404763ebac6997
+  subject fc48497c17818b6b76a6e97e10263f2582b7eea558fbccb36fc7f98b75e89b64
 }
 
 claim operation LinuxUnixSocket.send_until {
-  subject e52e42b7aee553e82c8cb982d8d7c59d7f21e106d70d2cdc0b7e04d15e235186
+  subject 553e8beb61a3bd017131e1e0d1c07465b8e207c2f325cb9fac705560c6ca3b60
 }
 
 claim operation LinuxUnixSocket.shutdown_write {
-  subject 2169baaf574b1a8016c0be70a8885ac17416e3ddb0c6d34478a4ef28301a8953
+  subject d343825a2ce5d0a4947211e6effce207a3417077be0cfaf42b2925823ba7080f
 }
 
 claim operation LinuxUnixSocket.stream_status {
-  subject 3a1bd94a8c3fc1c8217d2a5136a235adcc6076c4ae53bd44e5a04c4363945283
+  subject c3014eb8dcfe51ebcaca5ae3fa64995401258e88b332ea4e8429f7b2dcc3e7ad
 }
 
 claim support LinuxUnixSocket.accept_connection {
-  subject 7948162b5566538148e6c91ed2dc6c4c45618a10c4a840d3f8de0ae4609d4dc8
+  subject be36eeaacff2c6a8b6e6e2ebc5a00c67cc9374ef5a7ecaa640a4e0a2de85f7ad
 }
 
 claim support LinuxUnixSocket.before_deadline {
-  subject f7828db1083d24dee0b9b9196236f8e8143859812748aaaaaa3155c7486aa8e2
+  subject 23ce52f24fffa80d13f7c2ae3ff161aaa60f428b9e5d96f019ea79f9962ef81e
 }
 
 claim support LinuxUnixSocket.create_connection {
-  subject 9eb6a6ff02a2c05c992e006f03a694cc3265cd0b5a7bf2f997fa567afed8637c
+  subject 2fbd5695d02aa311c27f1a3ef8ad3030aab3c88ec6929c4b2fd0a07424fb5784
 }
 
 claim support LinuxUnixSocket.create_listener {
-  subject e29bdbb1bc5dac1def58f9c1da1cdedfcec76ef55093097c1bd71e3fb9075197
+  subject 21fc543788c9db93e10809a3d05ffd32330dfc60e88fda7209d8e7c875b82715
 }
 
 claim support LinuxUnixSocket.encode_path {
-  subject 0272ec3edfbbfce478749377a500fe94ab4082fc612e045d77c11925967829ba
+  subject befc8a0e5a0c43c78687b3badfede92354d9b6b397caa01584fc863b04df8cd5
 }
 
 claim support LinuxUnixSocket.failed_descriptor {
-  subject 6d63931714694cd0f43cf8a957ce2e3e1f266eed56b3e8390b140978176a0b04
+  subject 7c6c43a7d04cfb334ffa9335930700182970b87c57bb0d71258f093caa67b660
 }
 
 claim support LinuxUnixSocket.finish_connect {
-  subject 25264ed81e09ef14fc3d62b1b6d70666e0bb32c23b7c646c505dafb7779d31ab
+  subject 5a2fdb9e043045afe71155fc8405847304b1bf9c96764b50cfef19fe64be9267
 }
 
 claim support LinuxUnixSocket.free_slot {
-  subject 4f92d767690798ea6234386af096f85c795f06d7fe8bbbcca00457ed97e6f091
+  subject 28df8eff82ccb616b7a888c6a5d3d0b8a7b96933470314ff04d3adcff5d645c4
 }
 
 claim support LinuxUnixSocket.idle_batch {
-  subject 3af5bcfc14709d4abedd652a6aacd6125354abbc3e7b70a340ee506166f5f4a8
+  subject 90097eb27bc9db71222b38ef13674a7c9beb80b6eb02d60045dde655ddcd7769
 }
 
 claim support LinuxUnixSocket.install {
-  subject 89a01668160bb159ce6b350c391def94c193164c850a00480a3b0bd62314f963
+  subject a43a3bf0b8788ec55734ff9217cd89da9813cec28e8997ced0da72beef11635d
 }
 
 claim support LinuxUnixSocket.next_token {
-  subject 0cabffbc16705648820f492d35346cddd43f0ac057583aafe8ce4633dea0552a
+  subject 0e8db65db3b1120872a93b4fb62a5ff7bf98f894d05c00d8075f5ea4944831bf
 }
 
 claim support LinuxUnixSocket.opened {
-  subject d3da016e3eabd991a8473052e361184b6968349b7d529750f8560921fd5bcc23
+  subject 96f2c403e92de804f95494ba42d937a2b2c850606a1215e267dd1730916874e8
 }
 
 claim support LinuxUnixSocket.poll_flags {
-  subject 75b2bf9a8a2713ebb2d692b3c00c27a21f3e500e8ec4856fea27eead22515101
+  subject 483ba39860425ce649bcc586902b4289c162476bbc9bebcb0303d04c10344c31
 }
 
 claim support LinuxUnixSocket.prepare {
-  subject 812b86f83d616f06ee54defabe6b613a470a0742b9053e518be61adb13d651c8
+  subject aa83f40eabbf7875ec0d7e97647cb1b24f7fc85e7067a63a5642bd623fb838c2
 }
 
 claim support LinuxUnixSocket.read_chunk {
-  subject bc73b40d06f5adeba4046f9808ae99f268445237710b528e598a17413dbd3184
+  subject 5bdbcaa87d97d6e8faab7ed0b85b90bc2d24d50b7436565dd563fed2532960ea
 }
 
 claim support LinuxUnixSocket.ready {
-  subject e5cfaf3fdd89f926f72ff8551813992bc568c428ce6a8150cee73d85a64070ce
+  subject 0e280a4b33972eb48c0e879455525b0c0def86173336ee033323d9c08d5998d4
 }
 
 claim support LinuxUnixSocket.receive_open {
-  subject 2d05075fec2e2af3f437a6d371aff890994a8ac1e78a76072b1c7009a52b077c
+  subject 5ccb2049ed4aed488e49466f6433c560abc065f81aa640e95ed8a7ee272c7dce
 }
 
 claim support LinuxUnixSocket.row {
-  subject 1d09c778c1a570e9afccc3679c4acd8f93ec4162b535d13125ab32648221cd2a
+  subject 29abc24f794cae4599699a507d743da4a37f361b0c2b0c76df527a8370bca993
 }
 
 claim support LinuxUnixSocket.send_open {
-  subject fa341fa0eefa3490ad61da64228b2647a8e9bbde687ae0a66c22f7747070c53a
+  subject b5f5629070349b4f93e8471c627251d623d61204c8859331358097b0def3311c
 }
 
 claim support LinuxUnixSocket.socket_error {
-  subject 6f32c5878a01e3d238aa49129e3f368e6e9f1cdd4921dee7753aa71c3789f89a
+  subject 611e177258b8e98ad9369d8ca2796e920be4371c07fad937d30d68828b1f3fb0
 }
 
 claim support LinuxUnixSocket.socket_pending {
-  subject 8b5b329b4ed310a6f7b4a819e983280fd807cb428128bc210b891b0bda86e4fa
+  subject 55b70c527ea72c5bd846f1c1e3c224ed9be9ef90c670afec3798db03096201ec
   root 1aa370c9ebe4437d1cea63e4e5772c09de3dcfd43c6f6102d91d4d23f4c9d36f
   root eaff4b63ced3a6422493a2c20ea013e4992ce3aa8af9463cf02aa6a0ffba6f8e
   root 27236b25dfeb91defdf1f95cec16a5d9b97fceab4136e7c80a6a7b6bf6f03165
 }
 
 claim support LinuxUnixSocket.token_fd {
-  subject 2143c909f2c7eb3bb67241a3672e6e1fae400dcdd3fc29aa20375fa27580b5ab
+  subject d22693ed29b6329cd02e9eea71fcfe99282317524a40946b161312d02e3df52b
 }
 
 claim support LinuxUnixSocket.transfer_status {
-  subject 04dae65b6c278a0bbc8b7326c429bc4a4ef8096223326e7254ed5b9acecb9844
+  subject 8eb0622dfa7e05990df43b650b85909eb7d5c5dfb913951c3780edc96d8e0805
 }
 
 witness affine 1aa370c9ebe4437d1cea63e4e5772c09de3dcfd43c6f6102d91d4d23f4c9d36f for 131ad3271bf9ec60a867fd1604812ad8ae4aea27bcbf4a46857c2bf0670e16a7 {

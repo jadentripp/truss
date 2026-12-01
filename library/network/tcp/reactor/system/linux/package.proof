@@ -1,112 +1,112 @@
 truss-proof-v1
 
 claim operation LinuxTcpReactor.accept {
-  subject 523555c2de9fa125f88c81ebe96949d48f7376eff6e8d46a9dfd299bb6802bd2
+  subject 454d271cef54aa9d8af2087ef7f6f6a05af34c913fae1da48590f9bf0b302a86
 }
 
 claim operation LinuxTcpReactor.close {
-  subject 01af4b605730bc5dd69d5e71a7bf5408f068f9e9b5228d0aa0eacf1b72a7d741
+  subject 971b6c89b96acd90973c4d341d4e53ff52164ec79413bf36ee5e77cd8a0d4421
 }
 
 claim operation LinuxTcpReactor.close_wake {
-  subject 8dc68e8c9499f091bd8aff76a43c0693dc82930a0f9876de046f963cd5d80fdb
+  subject e541ed1205d04009981604916a6d39f60310fc018a15b96378dbba16d9c0b0e4
 }
 
 claim operation LinuxTcpReactor.close_wake_reader {
-  subject dc6b0130077957007ed2447dbef653291705438f95fc797fbac151b40693c2da
+  subject e985c529c138c440eb1620f5803365ef1b171fed359b3887026e8e9b0c202428
 }
 
 claim operation LinuxTcpReactor.close_wake_writer {
-  subject 6032dfc2e002a965fe0e3a059a9022bf6e0e1c2c54268ad24595e024add4d39f
+  subject d706401cd45ba5f59a4164d68741563a3f5c38eb971a53532e637db53857f98a
 }
 
 claim operation LinuxTcpReactor.interest {
-  subject c24ebe9608fd85686874bd1cf457fe9bb164d7cda42f799ae263141aa75d6a3b
+  subject fe247d11daa621f7c428e95e40907b42b35d5768ec66742d18f15643d165e73e
 }
 
 claim operation LinuxTcpReactor.listen_ipv4 {
-  subject ccd1ea3f4eda44a81e8ddb3fe6529b27ade1d64a7b2d6f98bc6b24a7f06026a2
+  subject f640b0938fe4062f5da9add7163f34faefdcbcdd3ab5233b6a7adb356e491cb3
   root cfce4fb1965e24a969cd638b4f9269c4fdf9e502b2ab8142b7c43193f1f16211
 }
 
 claim operation LinuxTcpReactor.listener_error {
-  subject b4b548c54acdf7a1a95378df0640a5a837c2d9107e6cc37d586aa512046d9784
+  subject e190e992824dbdeedd207980c40beee99b55bec081dc349f9e437aeae06356ef
 }
 
 claim operation LinuxTcpReactor.local_port {
-  subject d7b9fd8f3a76ff372e05f950e3afd587eb688c457ded08abd2a94c32c9f72464
+  subject 7c300b650c3460cbfef25db17eed09cd1589898147f0eae5986634753bf44143
 }
 
 claim operation LinuxTcpReactor.open_wake {
-  subject 8bdf5ac3d87336444d71f2a3bea638cf6dbac394fc4a857f807f73a7a634786d
+  subject 663c53cdbb48e650a44d205d657560b046b116bb756273b9c5cfe80e0ed2b42a
 }
 
 claim operation LinuxTcpReactor.receive {
-  subject 63dcdfea29b0270a33f6065155bbd3e0d66cdb5d3466a9161d146aade2552fd7
+  subject 201e25bf685bbfe6d42b430d97515f5f155836f901009660686bd1ea101cc77b
 }
 
 claim operation LinuxTcpReactor.request_wake {
-  subject e2c8936101cdea247077e18502b6d92048acaef553c5649b29e6ab84a31a1747
+  subject f999a2f3ea66624f8496b3104f399d9d4ccd218a98ca1276a24379be4950322f
 }
 
 claim operation LinuxTcpReactor.retire {
-  subject 7145e4fab1144a49d0a19b316fd5c25b91dbac3e87ada49b3ed4ba9e32792873
+  subject a9a6f5328feeecc7cbf4349f077f8c7d3a7e91011c16a0b3dd523a8d4b292c45
 }
 
 claim operation LinuxTcpReactor.send {
-  subject 8fdef0aaf844292d26c3ab86bb065127d74c0071631b785fcb45aaab461031e4
+  subject f9dc68f011177d0a00f973ec7ac4dd82ff798c030221eb6a50cb7a76f816c0c7
 }
 
 claim operation LinuxTcpReactor.wait {
-  subject eaff61368e63a99d5626fa6ce36f635d4dd5b862e5591cbdeb8334eaf5d743be
+  subject 547a38626193d4e5207ca163bc762c157ebdd90653ecff6a939cecdfde472e33
 }
 
 claim operation LinuxTcpReactor.wait_woken {
-  subject e825e2cec4c815c3dd1fbc7594522ca89081de8114393eb932bb148fd135650b
+  subject d355dd8a998908164fec607f7a8f74efa7ae6c54d9696c238a698aaf5b795fec
 }
 
 claim operation LinuxTcpReactor.wake_error {
-  subject 967c80312a3e2bac7876781fab17cd5c752bcc1e3132dc9fb538bb9a140a8976
+  subject cdf8dc8ff80cee2197d722adfc93034ae5fc6777e13fc94ec64bee7252665296
 }
 
 claim support LinuxTcpReactor.close_if_open {
-  subject c5d79a123adf87c627f6a46966b170d14da16ce5cf803e2ef6a9d06d0748c2c4
+  subject f9802075157f92edecc60c7623ba3c36192ebaa5d6332178cea962870f04bb78
 }
 
 claim support LinuxTcpReactor.empty_batch {
-  subject a6ce30c65b63438ba7bd085b4617e60c8872ec7f1200028b68296bce2ea30809
+  subject 6ca198435327f363f213fab37cf27d5a40b8ab546c7579db7577974a6cc6ff87
 }
 
 claim support LinuxTcpReactor.errno_int {
-  subject 18a6513de24575e123b2278680d128a69ef502e4080966e65e039631964e9742
+  subject 5251335ceb5dfeca136c7c01a2c196f6275ac2f4f2497583236f1e2b7d974741
 }
 
 claim support LinuxTcpReactor.flags {
-  subject 47328ac3f21aafa86f57bbabb6e3e7d80e207fadeb9c0e9e0b6e7d2c9d59ec8c
+  subject 9588f3226252dcdfe26d6850aca5b1869b9709d861abb58986c4f40fdf98395f
 }
 
 claim support LinuxTcpReactor.observe_wake {
-  subject bfdbfe57392f04eb4c8a6374298f1b03692af123a702336f548b91c1c180f7c2
+  subject 86f9d602fe85b2bdd1f41cfd334ba937918cec3673228ed14d24cc85e4b5bd5c
 }
 
 claim support LinuxTcpReactor.owner {
-  subject 56c2ccee277bb697816bc4989b1f85d48a984aaa17b8d6c75f9f9624ebe0ab09
+  subject 76c6aac8ab9f68318daee6efbafc0d8e124875d75e8a956597ae093c460e35d3
 }
 
 claim support LinuxTcpReactor.row {
-  subject eaa88cdcbd3831944e9934b1eb72f8a0bed0383dda3b2bdcaa1f77a9ce5b63ce
+  subject 18a087d4b76dd62e756af463740899f8bfd224e7749913abee5d515a4277ee59
 }
 
 claim support LinuxTcpReactor.token_fd {
-  subject 3dd661e6c4f149568d2dbfdd2a4b613c3cd557f21187210604eb79c174babcdd
+  subject 9dd98a61d7565c8c14f76fff007c8285f72cf5ee3762c0de8e0d8c18b5f6712a
 }
 
 claim support LinuxTcpReactor.transfer {
-  subject de0d2dede0687f0345a26714fb6a24b6de72795e79ff500626ef2802f427028d
+  subject 9daed79c20160998545d3439446238ad4c5e663a2f8172c1b35f34dc0c717f28
 }
 
 claim support LinuxTcpReactor.wait_rows {
-  subject 3157aaa5dae2f321cf9dbc4cd82423b11ed36e67ee49ef059668e017a6c2f274
+  subject e8e4f45bbd4202a0191c3e6e4bb482a0bb9ab7bc0f55bf44aa37fae2310b960a
 }
 
 witness affine cfce4fb1965e24a969cd638b4f9269c4fdf9e502b2ab8142b7c43193f1f16211 for 55793d9431943eccb4e90d6e9d79422723449648ade041cbda3b1719ff8dccd7 {

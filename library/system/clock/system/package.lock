@@ -1,5 +1,5 @@
 truss-bootstrap-lock-v2
 target aarch64-apple-darwin
-package truss/system/clock/system 252b6444d0a502be49fac22c93f3db9137dbc147488637f9ccc5ffff84d00f45
+package truss/system/clock/system ccf7dbee7e8c44cba770f6335621fe0654254e62a87c574a770892fa1d95816f
 implemented-contract Clock truss/system/clock 1.0.0 a180026f34d89957e43aa50cca680a77712b27dbe632870203114795bc271204 aa6b7cc949829487ab91e64976a2b49c11b88142f9fc819dd2f29aaddf3d47d1
 proof truss/system/clock 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

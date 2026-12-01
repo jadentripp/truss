@@ -1,5 +1,5 @@
 truss-bootstrap-lock-v2
 target aarch64-unknown-linux-gnu
-package truss/system/pipe/system d66ddebe0d01300b73bf932173324a963a86b0cf857f3b74698be92f981a855c
+package truss/system/pipe/system e276b9a0f7128fa4b21f28bd5464b1bd7a3a29e9211915177056dc3b6fb0ab0e
 implemented-contract Pipe truss/system/pipe 1.0.0 baa1d8557cd319de09c71f890b7fd81aeae9cb49e9405020488bee68b6e32ca6 2ec197cf9fe90cdf3306f8f5d8b4db59c56481d9ee8460577bb06d4f76c6c5e9
 proof truss/system/pipe 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

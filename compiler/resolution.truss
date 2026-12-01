@@ -449,12 +449,7 @@ function resolution_manifest_variant(
 ) -> Bool imports Storage = Memory effects { host_io, read(directory), write(directory), read(workspace),
     read(state), write(state), read(data), write(data), read(selector), read(metadata), write_stderr } {
     let target = resolution_target_triple(state[RESOLUTION_NATIVE_OPTIONS])
-    // A published release is immutable. One that predates x86-64 macOS still
-    // serves it through its ARM64 macOS variant: both Apple architectures share
-    // the Darwin host interface, structure layouts, and constants.
-    let listed = manifest_variant_row(target)
-    let entry = if target == Amd64DarwinTarget and metadata[listed + 1] == 0 { manifest_variant_row(Arm64DarwinTarget) }
-        else { listed }
+    let entry = manifest_variant_row(target)
     let length = metadata[entry + 1]
     let scope = state[3]
     let row = resolution_package_row(scope)

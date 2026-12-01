@@ -1,17 +1,17 @@
 truss-proof-v1
 
 claim operation Darwin.resolve_ipv4 {
-  subject d6ae122d44f4905230e65a538fc7bf9540e5e8ff44df649d56902ba66241f5d7
+  subject ab1fa3ba1daa32b5d1479d7cf0c54e4460a77b53893f945a12284d1ef4bc44bf
 }
 
 claim operation Darwin.resolve_ipv6 {
-  subject 3a3e35de0eaab5110630ceaeaf436b757fd334db9a849b6a470a264db9e6b940
+  subject b42a87b081dc83548a578fe61bb0196182cf59776a5aa3a1a9b8ddbccb8306ca
 }
 
 claim support Darwin.copy_name {
-  subject 3de43e8521458f4c6d15cccc2b0eaf7676f18d3eb10dbfe42866688e79d97188
+  subject 2ad41d16edb7708fb3667dd5b000d7a1ef1bbacd442f327451c6712bd9d4367a
 }
 
 claim support Darwin.lookup_error {
-  subject b609735dc00f59357767cdf76403a77524e7153f3f4b5b9f44bccae520cabdd0
+  subject 2b7f7357b904df080af812289cfbb9fbc7a31b76771e6e4419682a7230c1dd53
 }

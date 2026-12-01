@@ -23,8 +23,8 @@ function rustls_engine_provider(input: &Slice<UInt8>, state: &Slice<UnsignedWord
     if tls_host_coordinate(input, state[coordinates], state[coordinates + 1],
         &"truss/network/tls-stream/engine/backend", false) == false { return false }
     let definition = row + SCOPE_DEFINITION_ID
-    state[definition] == 3985217535903575640 and state[definition + 1] == 10720287202645979362
-        and state[definition + 2] == 5446387862040474842 and state[definition + 3] == 11173764406995825728
+    state[definition] == 10688394536872188064 and state[definition + 1] == 17287182198171417437
+        and state[definition + 2] == 13584447049589297396 and state[definition + 3] == 16470202038905708374
         and tls_host_coordinate(input, state[coordinates + 2], state[coordinates + 3],
             &"truss/network/tls-stream/engine/backend/rustls", state[row + 4] == 0)
 }

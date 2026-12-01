@@ -2,7 +2,7 @@ truss-bootstrap-lock-v2
 target x86_64-unknown-linux-gnu
 package udp-loopback 98f921453f228d5ea00ecc5c2454bf1d3404f073bc815f98faa58bcbe8ce8142
 contract Udp truss/network/udp 1.0.0 86d6ffbb6b537e944909ab1c954128fe268df57093069564887d837f0056c32f 78dbfeab3402892b997ecd1078dc24e22bae862e7621b62f4c70df97b9d015b2
-provider Udp truss/network/udp/system 1.0.0 0d5d3d18300babfd6c0f7478ffadd431f7cf1aabee6bcae24a467e522852e78a 27e6bc1130383ec56d7327ba85f2804f82af4aa0d4111d73603b3e65412fbb05
+provider Udp truss/network/udp/system 1.0.0 58623bae91db82a5042ad7362f848bf22b5d7e07ff8056b8cbd9c0051ab5de95 27e6bc1130383ec56d7327ba85f2804f82af4aa0d4111d73603b3e65412fbb05
 dependency truss/network/udp/system 1.0.0 contract ByteOrder truss/encoding/byte-order 1.0.0 2bd40dd461ba3dc1cd1b2deef36b54e66bd33e462701de990265e1e6429636f1 51473c57eaf679bf319902d64a43fc7a8cc91f79205c8c5ccedf2d6026d3d974
 dependency truss/network/udp/system 1.0.0 provider ByteOrder truss/encoding/byte-order/inline 1.0.0 6f8ee05c5fc30e8d88d7c8aaba50e1ec33f1a5838f901ee0b44f16c67b2fb6bd aaac2e18631d91c7718193ad9372c8a58f7a2fc190a5004d190e7a0f9e341511
 dependency truss/encoding/byte-order/inline 1.0.0 implemented-contract ByteOrder truss/encoding/byte-order 1.0.0 2bd40dd461ba3dc1cd1b2deef36b54e66bd33e462701de990265e1e6429636f1 51473c57eaf679bf319902d64a43fc7a8cc91f79205c8c5ccedf2d6026d3d974
@@ -10,4 +10,4 @@ dependency truss/network/udp/system 1.0.0 implemented-contract Udp truss/network
 proof truss/encoding/byte-order 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/encoding/byte-order/inline 1.0.0 60dda8097ef0b7bc89afaefa71d196d673a1ca3be27ce004a3d2741af8aa8031
 proof truss/network/udp 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
-proof truss/network/udp/system 1.0.0 44d8c0f62f4e365b5cb55ed6f3eff7c2a9bb6ac51222f7b75b245fbaf0738315
+proof truss/network/udp/system 1.0.0 dcfb86a5fc02c4c19fd5082592ebe1424e910829a32f0ba5bb87e029d52eb647

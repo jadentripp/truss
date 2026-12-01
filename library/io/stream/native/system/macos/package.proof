@@ -1,61 +1,61 @@
 truss-proof-v1
 
 claim operation DarwinNativeStream.close {
-  subject 967aadc073111d9e3d3b2b0132260868241c616942954973745b6f9bf739eb47
+  subject 0e17570bb1a8125d5cb576f0021be356cbfc5800cb904de1369745f98328b89f
 }
 
 claim operation DarwinNativeStream.close_reader {
-  subject 5915c9a53d97cd74b47170dc82e8ba1ddadc7042ca58a21b534c335b42c10def
+  subject 67083a4a50d49d5181eafb7a7aa1e85c5383ab75f45e1c5d834ae041870c43cc
 }
 
 claim operation DarwinNativeStream.close_writer {
-  subject e16822bc01ad82bfffae1e735534c4557032efdd6bc8c1e4fa90d8004c50eeec
+  subject 81095d9999056b939f3f29f6d8429825d1c673588df314bbe98e5cc98882e591
 }
 
 claim operation DarwinNativeStream.create {
-  subject 0fa60b6182fefc679d55db4a84b3186fcadf03606965c36c1273495d9a7a95bb
+  subject 9335148c4ac4a313be8cea3faa510a10e4dd0f49cca99026cb49babb13da3817
 }
 
 claim operation DarwinNativeStream.open_error {
-  subject e9c424593d5548ec5b7615f5d06486ee8275fd6c7a20d7c4536e1219133e9161
+  subject 4beaa6d90833a525133114b2353935715cab5a34b529bf9f8f76e4b9e6420cd4
 }
 
 claim operation DarwinNativeStream.open_pipe {
-  subject 6a51ad3fe2265d91b260ff79417d32f8a1281bbc5da30ebf96b93ff07c3bc8ed
+  subject 0929feb3a36a71e849fde9d98d412dc876e56c0c5941d4f340d1332226bbde37
 }
 
 claim operation DarwinNativeStream.open_read {
-  subject 7720a82af1abcc639f43de1a279d6f8ac17b18d3386110e15437adf986a63467
+  subject 8ab852fb6252a57c88a2db81f0e8ce47164dcb05b081820a1737e5c639637ba1
 }
 
 claim operation DarwinNativeStream.read {
-  subject d9fe877135bce95f00299aa33a7f7da11678859dfdfed41fd6687374a9777fc4
+  subject eab1b2cfc577cc462f743b16eb5160e5411a76711dbb61889fac98ca7c0dbd8d
 }
 
 claim operation DarwinNativeStream.reader_open {
-  subject 212dcb6d99ca2b135a96bc6ae7c501905c1acf8f040f93caff9fc0616ce1c387
+  subject 8cbd1b369005b2cef075bb5e67fc26b7d035a35c78391698b3f8c4c430685de0
 }
 
 claim operation DarwinNativeStream.write {
-  subject 56007bfe67029fa3a7878d3a6f099fbfd490b9eb3a3002262145e42ba9b29b32
+  subject 0b93f667899745b090b8feeb1da8589a31b2143085e8feca13052f613f8bf567
 }
 
 claim operation DarwinNativeStream.writer_open {
-  subject a0034baaa8c3af06a8278f85e4e93536c6773f58262ceb0c631f1cbee000db07
+  subject bf20e1dfe45bf5e92567a0c7a2354d6ed32885e7f678bab28df5681887021726
 }
 
 claim support DarwinNativeStream.close_descriptor {
-  subject a02fed017124476abb3174c8c893f67e646730157d1ad2d32ed8b77e64b91b78
+  subject a7373aecfd0a2240295314f3eb8182926f92560df0ed0b5d01938f12d963fa83
 }
 
 claim support DarwinNativeStream.error_code {
-  subject fb8f8e5cfdd83b076c344e97e5e4c447295e9fd86071c4e2f9d44f5f60df1348
+  subject 9b4a77c19d7b0a892a19792a88320bcac7d6e70249975b8f496befc7b54116aa
 }
 
 claim support DarwinNativeStream.path_valid {
-  subject 911b3371151c4590677bd1c4064ab46c68973ca55a79d2c6848e0b70e7d9d25d
+  subject 5cf8e62d7a40b7bc233188cfe4ff8b5beb19c733d01bc372365d9567868a1234
 }
 
 claim support DarwinNativeStream.transfer_error {
-  subject 513a6568077a26fa14bbbac195f4d0bb87d480d3e2e570ae402ca3f76c529178
+  subject d6af3625dfcbd207f5ccd295014f75a3076091430f38a68115a2ca7464c205d9
 }

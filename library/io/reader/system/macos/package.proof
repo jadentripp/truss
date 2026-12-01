@@ -1,18 +1,18 @@
 truss-proof-v1
 
 claim operation DarwinReader.read {
-  subject b36d4b20e1f1ad7cf0cd8d3d7d109f7301ef94895e47be2cf94115eed1779489
+  subject 54af43ba68760be45c1ace57732e68a09726291294e053356dec8f80591703d5
   root aa621dba4edb99c607fb34d3a5116f31e95572c3c5c2c1fea14e8a3bbf3c7798
   root bcd3e67f541b76125afcddaca937a0df790fc69a6f88caa18f50e12ba7f3fa2b
   root 6b188a013da6939239379b0ae351ca5fdb6ed4fdfd7cd41b18e77b965d1d80fd
 }
 
 claim support DarwinReader.minimum {
-  subject f2b01ccf6eedead831e46e3e6bf9f17c34cad521f41b84072aca4c077ee15cd2
+  subject ef413b19a39fc14f77c5635d3ab5d6d3c5c2db3f3272f9649f5c03140268cfeb
 }
 
 claim support DarwinReader.observe {
-  subject da6aa7fcbfcece1e32fce2dde757e5cb2adde766da1bb4b45e034f0879efd503
+  subject b766916da4f81ea77110ff3251be39b8e5c448a95ad26092081553a368af3bea
   root 7a0c34b4a3ec297fe9630b748d232281668d650501ceee89c72e2212a290e76e
   root 78f601b1f92d64595b265203dab1036e2d0ca54e28e511df0095c75eeb0414f2
   root 7ce106066adb414b5f757108c4c52bcf129a9e0ac706f994aaaaf37aef05af7b

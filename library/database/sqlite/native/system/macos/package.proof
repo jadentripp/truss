@@ -1,29 +1,29 @@
 truss-proof-v1
 
 claim operation DarwinSqliteNative.close {
-  subject e10decc6c31df4a3e68d8e1c3225b15dfbe0252c0820da7f559b0d1cc5dcaf5d
+  subject e6ea11a73d53db33ac61771ac217f7986c9d90ee616f9450c275ae0cd4178c95
 }
 
 claim operation DarwinSqliteNative.database_ready {
-  subject 06a6d66c3119506317655d4393d827b2feb6144a2fc96179cd802222a731e200
+  subject 62276d6310da430c9da7975f31c8e54a5ce83edfa77a2fbae910ee894166d6fb
 }
 
 claim operation DarwinSqliteNative.finalize {
-  subject 749cc40fba982d139ffa9f4d1d86f25dd7ac2b85f798a44fe04b341f3845a6f6
+  subject a5b2f8ad9d227ddd0a990dd314b979059c45b6f9b20f4a1354bd7b92b667983c
 }
 
 claim operation DarwinSqliteNative.finalize_status {
-  subject 23ecbf9317c35a288bfb3c499e84675906d0e70b45f56870a38c28f5c5b5906a
+  subject 24593431a8837edac2c0449c8ff7d9222050019716c8f127d89596933930a190
 }
 
 claim operation DarwinSqliteNative.open_memory {
-  subject c53f170a82468f06162c5714f754d382549fd27867d5bb8caad467cc05e6c437
+  subject b98f8f1a83ed89aeeb3b3813fb66f069ea3303011cd9cf508f6468f697bf26ac
 }
 
 claim operation DarwinSqliteNative.prepare_one {
-  subject 101e4bb89856e4e21e2bfecf2cee392c1ee1526e3c928a2d4188bf9109ab29a0
+  subject 8f58dc559bac246aa6bb43f27bc8003f73f55261b547e5eb53abf5075e426f26
 }
 
 claim operation DarwinSqliteNative.statement_ready {
-  subject fd7befecc680efcd49eca54e2bb6b8c689378dc6f61515deb07cbd2fdb7af27d
+  subject f45973830a30e0d9e4867a79083b6cd3bc9452ff47fd74d971ec040473663fc2
 }

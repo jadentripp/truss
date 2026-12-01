@@ -1,5 +1,5 @@
 truss-bootstrap-lock-v2
 target x86_64-apple-darwin
-package truss/system/process-workers/system 0451125f7d7f464098b7d133c9e8fa47e1237f54dceb3a934fc3cbe9dfc4b9e0
+package truss/system/process-workers/system 7261d390609f6967d4275e35a7381c4926cabfa6d609ef83b80798a2f7f787c6
 implemented-contract ProcessWorkers truss/system/process-workers 1.0.0 6ecca88c61130d68487d62c0e32b390b9ecf1764060f9d3a9e11ffe0d07aa334 003e1179358b39923aaa0827e99aa25abf8319266e390a3c72cf6ee89a4956a5
 proof truss/system/process-workers 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

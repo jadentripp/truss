@@ -1,31 +1,31 @@
 truss-proof-v1
 
 claim operation DarwinSubprocess.close_stdin {
-  subject fa0c48058fc3e3578475d2cbb71cdbf04d968c530230a1897e5b6f812b523f86
+  subject bd1fb29b4ec942191d5c9d8a3e5a97903c57b4a390b06b3822ecb565b687b9e2
 }
 
 claim operation DarwinSubprocess.close_stdio {
-  subject 552cce4ae652cd7bab143c3890ca9371d46288bf05ec3e32a008df4983347f1c
+  subject 06e6916f6c8cf12d56c79113df3fb2edf58f13ae13e3e6dd3da9eafa69bd032d
 }
 
 claim operation DarwinSubprocess.poll_stdio {
-  subject 5aa39688a99663938e5998895c1e2bbf651658a0c4d5da836297c920c0e835f3
+  subject 8d31eab15382910beaed20f3bbf5c58ad742cd88835de301126ad6d29dde399e
 }
 
 claim operation DarwinSubprocess.read_stdout {
-  subject a6e449b5c70311e3a6aa1ca9e6935b09ca9277040fc98d030cc34ef712b3fe3d
+  subject f24cd828dad9b0f1ee2ab64adadc5c04f9db27ddfb5904e83a696b79cec79c66
 }
 
 claim operation DarwinSubprocess.run_inherit {
-  subject 0810a95a241c014c49ae3cb8fb27d21a4f905f55b7ef6700dae036f18134936e
+  subject c416d6cc59d83780e0685c56e8c04775efb1cfcd5464e45623e113a1393ce859
 }
 
 claim operation DarwinSubprocess.run_replace {
-  subject 042cfa5fcd5771b4379463907df2dac55d65c1ad00f77f594204d4d214a40858
+  subject c11cd1b531a78d1f4bbbe1e4de1fee02427e693baa7db71ec0d3169ae659cfd5
 }
 
 claim operation DarwinSubprocess.start_stdio {
-  subject 1adbda88390e801e6999d6a7e7568451c7daee326a32625902ad51b7321a01f5
+  subject 7b73d8ee9574de94cdd3d8b67beb2dcf1ce527c42708e842bab7eb793a871848
   root 428f63ee09e36211949bd9c7adac93a917aa16b981bf878a3cff28d2482e44fd
   root 2ca186eaaf92b5146e2e046eadb3edcda803be260765ee2d158af13eb41f2072
   root fbad5c4e6e950d6438f4ceff87bf7bf840593f1df6ebde220dd97715fb5cda5c
@@ -33,55 +33,55 @@ claim operation DarwinSubprocess.start_stdio {
 }
 
 claim operation DarwinSubprocess.stdio_setup {
-  subject d9f2470653584c7269e4275171a438b437ff87ca47ccc787a89b72ac88c9b41b
+  subject bc9d1c080c263f66dd58e9497c02db9919b5dc50c05bf8fae88679a26b30fe71
 }
 
 claim operation DarwinSubprocess.wait_stdio_ready {
-  subject 2c111a5bcf86a0dc89f0cb793079e25cf60c1fbb88f7ac3b709a7c43b3548fbd
+  subject 9dc4f1443e8d27d7f3287a2d4a5b5e97e3b50b89bfe52221eb5f1eeed4e19699
 }
 
 claim operation DarwinSubprocess.write_stdin {
-  subject 12fd63e90935e499259386f561af154b6a4f86502a3b8cb633e483f7404d6ede
+  subject b0745be2b1593fce39f57eef876802359f0ec6745dc4ce1f8d08789fad82158a
 }
 
 claim support DarwinSubprocess.cancel_stdio {
-  subject c07d9c697f22eb62ac5705ded9faeb3e7551c19056a3e87e92a1f73b689d207d
+  subject 8bc8e3fdd19e6dea17f1d7d58ac3ae9cd24dae216b6b457bfe7557e6db8d74c5
 }
 
 claim support DarwinSubprocess.close_stdio_fd {
-  subject 22d6d45766a230d05012c5fffd84b940a2e40ba0402c8d2b0e385f66fc548478
+  subject fc9a7731b9713a7f10312fb39b7f308dace2028f8d4ca4d6082bc984dafa5c1a
 }
 
 claim support DarwinSubprocess.open_stdio_pipe {
-  subject 95c77435efed504528c2968c04a49f008406a7b849e0a00d1140651bbb79c0f3
+  subject 887e9f067074fa52042064e1800898faf8ae38d48dbe9f3b87017a23c422927c
 }
 
 claim support DarwinSubprocess.stdio_int_error {
-  subject 01ff1fa96958748bfb3fbd787adc7606aa8ed17684634fde2af1da0c27bb7e38
+  subject e7b8c34eb15cb34db82938c761748873a839f6234bc70d95870bd1abe8ca8b0d
 }
 
 claim support DarwinSubprocess.stdio_ready_row {
-  subject 9f09a163e1c35361a9b83dba1eafe09a4e03815c4127cb6216bb7fee418b32b1
+  subject 423e09de22f82b2c4f63f871fb8209ad76382f00a295fab3fd60892e32ba2095
 }
 
 claim support DarwinSubprocess.stdio_transfer_error {
-  subject 8c2409ca8474c57a6f1f0f3a81a97971d7519304664bbaeef8b4dc99ddeb8dc9
+  subject 6c090a3736a39e801072fe072e184ba180979163652f1cfa225f9f7f8e85011e
 }
 
 claim support DarwinSubprocess.valid_arguments {
-  subject cc3672982845545430de2429675669482d32b65d805a0c3a29347c63d1f916e8
+  subject a97fe88f9548f32e756e93a857b41db2e81b06203d920f8c3782e736a2a089fe
 }
 
 claim support DarwinSubprocess.valid_environment {
-  subject 6d4d54536dcb15cb0078f8546299eddbab5f84e2461f1dff23c234accfe956c7
+  subject 0bd71ff83c92652cfc2c1ad7b75207c992138368f2bc96b39046a191600b373f
 }
 
 claim support DarwinSubprocess.valid_path {
-  subject 5b25e7902537e84d36ce2a397ea9d38c4d987acadc47162d1cd7e86e1f131ace
+  subject d0b1829bd5578dc09325d8aceb9e5a1d923f8feedbc2372b211cd85ad41efc71
 }
 
 claim support DarwinSubprocess.wait_stdio {
-  subject 937a37bc4c24190e828328594ef02b60c2542b97cf242dde7ffe55e43000935d
+  subject 6cff3ae61f0740a3b3e8f98320680a3deaf7045a6066cc6ff45178f4cb228e42
 }
 
 witness affine 428f63ee09e36211949bd9c7adac93a917aa16b981bf878a3cff28d2482e44fd for 07f637002f4c1feadbd0f342e7430bc7b565174fc677197eeedd1acc2f854002 {

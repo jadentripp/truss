@@ -1,93 +1,93 @@
 truss-proof-v1
 
 claim operation LinuxRootedDirectories.close {
-  subject 33a8a81c402a3e2140fe23ec3630338eecee1f01f46e7b708622d45a06c5669d
+  subject 1a056b2920ca6796f2d8f71c0e640cdf4584cabb50a1bbcd3037bb779e65b8e8
 }
 
 claim operation LinuxRootedDirectories.close_file {
-  subject 58b48998e6ac25d22258577d9f41c517c8878047b4ca402427f9e51b67a071e1
+  subject 5252fcbc022e9cd163e30e17b2352dec5bb0588150632444be7ec3fe39eb3488
 }
 
 claim operation LinuxRootedDirectories.create_new {
-  subject 54e21f5be43a6fe71bef684da71804614f3847031b5dfbb6973330cdd1a96556
+  subject 64897f8ed6da36df362c2798a6040964fc3d59dabcc5558f3703ea17ba41d51e
 }
 
 claim operation LinuxRootedDirectories.file_error {
-  subject cc37da0c1b5d22b6cb93d4f15d9908c1b9f4060108849f609f92b9c402f590b8
+  subject 1b93b281963bb2a963b55adf57fef285ca5fddeb959d84dfacf2d98563c12c75
 }
 
 claim operation LinuxRootedDirectories.open_child {
-  subject d533931fa44a7569c1246f51689b2204ecb99a8e5e8e8b6a8c6b180d11d0eafc
+  subject a16a7f535b5e70f7b8fee078c92710ca74500de4e921274f25368ef9a4c6ffb8
 }
 
 claim operation LinuxRootedDirectories.open_error {
-  subject 6b7fd50689cd419ecb45796b915f74d3499ec6982425d5b419ed4361de2cde71
+  subject 8b4e4d4a57025a50f81a4961be6930d877b5ca14fd7ec582406c2fad9ca07ceb
 }
 
 claim operation LinuxRootedDirectories.open_file {
-  subject ed9fdbcedc217bd191c1d5a11e98735a069371a2bdda9cf9e55abc58df98f8e5
+  subject 4dca4817b72356f807be3ff9f102b20331eb846a3d37cb4fd44112a75ff12771
 }
 
 claim operation LinuxRootedDirectories.open_root {
-  subject ce2d269dbdcd9298c3d53b6ab388694672ec4748df9dc62a6e542bd26be6e3ee
+  subject e6d65d35fc40ecfe67aed9ebb26236aa99fe78e1a7860b46522fd3fbde5d6368
 }
 
 claim operation LinuxRootedDirectories.read_at {
-  subject da77a79929759d7cab4e95e1a5dbacead08c40755466fad55c1483cf664ae57a
+  subject 64d1880be9fc05612f2b44511a8337604ce6e64823295fd93d18db7116798931
 }
 
 claim operation LinuxRootedDirectories.read_chunk {
-  subject 4c9e3242afed6ffd8138972764663497ed8effa079f87b0f172ab4f2324de9fc
+  subject a5c94cfaf2041b5f1e1544590020f1f21c13a117d59f0894afb15fc61c3bec5f
 }
 
 claim operation LinuxRootedDirectories.remove {
-  subject ff5d1ffdd8259edbde30932cfdfc9eb9eeaf19e5e33ec40dbea20b468fe42884
+  subject 3aa61d390002528bbb6bc320b26a36d6d825a40287b3972cf86e79ebf293da14
 }
 
 claim operation LinuxRootedDirectories.rename {
-  subject 0c6c0e4fb668a45ca21d8bde378534a5c9004a42d78bfd0f46b5390ca1f8f7ea
+  subject 5685c8ca88c6444560e78305e32fcb271da3b67cd0d0029a4399cbe447512fcb
 }
 
 claim operation LinuxRootedDirectories.sync_directory {
-  subject ab0fdcbce12622d5a181133dab6d400e10fc2bb372f5da80d686c2ad82a5c6c9
+  subject 0fa7d50a96d02d6ba4789e8eee0ac05a183222447f1cf1942002b26cd7e8acf1
 }
 
 claim operation LinuxRootedDirectories.sync_file {
-  subject 74f3640acf557bf2e85f1b66634f20c04933f7aa4b4294b75c58fb528a7dd382
+  subject 4f063e4b082771d9856120e2cfe245d243b0edc955379937be3a1254d0eb564c
 }
 
 claim operation LinuxRootedDirectories.write {
-  subject 48c28cee4c8d0a38a6bd35cd6562163428b139ccf7d78a573acdadbe6fa98c86
+  subject 5b460160425bd92e88c3086e91316b40a15cc4616155e8074f8baa7d6b4ffbed
 }
 
 claim support LinuxRootedDirectories.close_if_open {
-  subject d881f0b19f7d713de035f1d79ae570309fdd021f7ffab13a8229989c31179c36
+  subject 25c58cfbf4aafa7d50f4be13a9305e4234a75a1ecea0be55f2c02fb3146c1c82
 }
 
 claim support LinuxRootedDirectories.copy_name {
-  subject a5a618dac1851f6601f8d5ddbf2a35a2d0decceb33a48c6f52523f2e03bdeeb1
+  subject 517263ab46dff90d02351615b284d4f8e2d501278bb884312865fb5c853a3e91
 }
 
 claim support LinuxRootedDirectories.failed_directory {
-  subject b4a48da3e0189f10eb1e4168a6f672d4b8cab04bb5d178d49609631458651056
+  subject 24deee75c2b40d8fcca709370fa02ba24276735cd450972f9a4529af9dc0dc33
 }
 
 claim support LinuxRootedDirectories.failed_file {
-  subject 0078975019156712962ca5612d6dcc1e2c8e6280f596c7965c273f33a35c11ac
+  subject 0653bbd100422b32a7ffcfe21ac8d0fba7be0c5fb672df4bde0b27240b63264e
 }
 
 claim support LinuxRootedDirectories.open_at {
-  subject d248d1173f9695d6cfaeb2dbd0115661af2e16992e957be37a18eaf2880f860a
+  subject 681df1e9a82e4587df8e79ddfa30265359371872709244c0cf5e81d2a057a9bc
 }
 
 claim support LinuxRootedDirectories.status_error {
-  subject c119110bea12a5ea448042e6e5b8896d8c1b5bb334b4d793e97860076557bb61
+  subject ddf7a19deabb173277ec0bcc38e275ffe51b15098a6ee3181acb1ca1bdfafa04
 }
 
 claim support LinuxRootedDirectories.sync_if_open {
-  subject 2c4af5496558621ca3168188aaa676d674e52bf1b8c6bce7ea31488d3acc7889
+  subject 0ac33a1ee2f621e14f91d00422167798ae993cd029a3651101c9a044ccbef35c
 }
 
 claim support LinuxRootedDirectories.transfer_error {
-  subject 69fe0b299f878a47c598a1ec2cfa4e651d00d44913adc096aa4a381b133ea71a
+  subject 5e505756ac5bade68e3692acafbfdc6db2638d730510e66740f427450cc75d27
 }

@@ -1,36 +1,36 @@
 truss-proof-v1
 
 claim operation NativeResolverConfigSource.load {
-  subject 33008aeb91afda2da100713c393a231e308b21b374411edcbbcf400391cbc720
+  subject 6ed27d1e56fc04e4fab3cf04a6b9fe907f784d3316d45a1f2d7a04ab2c3d5435
 }
 
 claim operation NativeResolverConfigSource.snapshot {
-  subject 3359f94bc9f767c3dc3e0ef0e4e5ab00efbdb623891358d6c8393bca8fededb4
+  subject 637ba37b729ef23215a8a06a6f600ebc26ef9e80c15646c3135e1980226c5811
 }
 
 claim operation NativeResolverConfigSource.system_snapshot {
-  subject 813cc393e3a16346e6526c6b5478d924a44e7fe8b655f9e84bca8422a8c2d12c
+  subject d7f8a28a2ffa1b15a70cf0461e8726cede1adeced5b310d6f9462c4977c6089e
 }
 
 claim support NativeResolverConfigSource.open_error_code {
-  subject 6f97661eea121e79e902f6d0ceb3dcfe2610abae7a893e076c7795d4c13553b1
+  subject 9dcc0a15b27b95a6782fa550d072e6dde1eac8cf09408e6113c56e258e2d0353
 }
 
 claim support NativeResolverConfigSource.read_error_code {
-  subject 0c17ade563ca230aad6b7d48b22456d11701dab3e4990d70b0b4b4cfe205ae24
+  subject 76fc67ddfc652cdb08ee096bd76dad2e18f1f34c09caef750d4fadfb5ec25310
 }
 
 claim support NativeResolverConfigSource.read_system_descriptor {
-  subject 6fa4a3a854a7b8451028deb6055dbe2b05ab419264528e2c8dc0d3af95697089
+  subject 4ee05fb118ecf1be389c2fd3a9fa57ed79ea2d105ebfb762f1b182f432b98d5c
   root 462cdff9e373588c3673c71ab7c25903abaf2b3eaf1ea75fbba1f4032bd3670f
 }
 
 claim support NativeResolverConfigSource.select {
-  subject e3545030ad30370d0a948c4ff9fc01b0a41d51281f8ad9e840d7f318232a4216
+  subject 1d62d0b86df63dbc66ba5d1141dfeb103a84fc28e982622cdd298c03bcb72f57
 }
 
 claim support NativeResolverConfigSource.valid_options {
-  subject 44eca40da9b7c5d7c0c39775c8e3564cf7a2c8e2ee1b3e70ae95c099fd268a8f
+  subject 041bc4107f59ace0f2689860cd48c4d96b799d69898c3c7e604aa6eb292e9653
 }
 
 witness affine 462cdff9e373588c3673c71ab7c25903abaf2b3eaf1ea75fbba1f4032bd3670f for b0c394bc7b2270550743c33cc8a983fdd190e7f3c4ab3a1f2e5ffefe662612c9 {

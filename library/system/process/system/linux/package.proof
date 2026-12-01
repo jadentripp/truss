@@ -1,13 +1,13 @@
 truss-proof-v1
 
 claim operation LinuxProcess.argument_count {
-  subject 6b24ad8acdbe782e9b9a7042becb99335b3a9e421ff81ce5ad3e04aba2bf834a
+  subject 4af3977d3d652f16fe707aca8b5474585e51f5b1f2e1608de0514ce9f4bd1fa0
 }
 
 claim operation LinuxProcess.copy_argument {
-  subject 68bf3d5e8f24424aa131cbc1ef65af466941fa4ba24d0abda2ee4b9922784387
+  subject fb84304e9daa8bf6eae8943bf40ff6e624e413b02cec7805c8931790a72d1a3f
 }
 
 claim operation LinuxProcess.run {
-  subject 86fc3f159655526c5e3f5a57aa6ef0a2928ee6d47b32da7a2fcf0fdd244c5972
+  subject 1e42e0a5642a30ba2b804319649aae8d3829949969ef36da626b33ded17caa99
 }

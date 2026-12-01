@@ -1,5 +1,5 @@
 truss-bootstrap-lock-v2
 target aarch64-apple-darwin
-package truss/system/process/system 7c99a75a7a55b476b190d0e43d8155655c2aa57e60e5e6cdf6681bcc0f0bf0b7
+package truss/system/process/system 9fab71a470e96c62b41561b16f5d60e47b472143274b0091d710d5cbd5b280b2
 implemented-contract Process truss/system/process 1.0.0 fac8ad995d5de1c73379ab1a7298492fd471f955e1dd9cf5f22a2f59a504aace 54a0ac7ecae9e1b773f1e9fc3090c4fa85fde191a90d1e66320d3c1c391aaebe
 proof truss/system/process 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

@@ -1,5 +1,6 @@
 package "truss/network/tls-stream/engine/backend/rustls" {
     variant "aarch64-apple-darwin" path "adapter"
+    variant "x86_64-apple-darwin" path "adapter"
     variant "aarch64-unknown-linux-gnu" path "adapter"
     variant "x86_64-unknown-linux-gnu" path "adapter"
 }

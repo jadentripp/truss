@@ -1,5 +1,5 @@
 truss-proof-v1
 
 claim operation StandardLogSink.write {
-  subject 290ef7c03f813fe8751f41122ec81ead0e6c6c322688d79aa21e8878fc46effa
+  subject 8d92da6d74695e0cb57ffb467019f45c2a8c0db64a7b51323e0cebc04dd5577d
 }

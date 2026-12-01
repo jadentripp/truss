@@ -14,16 +14,6 @@ impl Target {
     pub(crate) const ALL: [Self; 4] =
         [Self::DarwinArm64, Self::LinuxArm64, Self::LinuxAmd64, Self::DarwinAmd64];
 
-    /// The target whose provider variant also serves this target when a
-    /// release does not list it. Both Apple architectures share the Darwin
-    /// host interface, structure layouts, and constants that a variant uses.
-    pub(crate) const fn variant_fallback(self) -> Option<Self> {
-        match self {
-            Self::DarwinAmd64 => Some(Self::DarwinArm64),
-            _ => None,
-        }
-    }
-
     pub(crate) fn parse(name: &OsStr) -> Option<Self> {
         Self::ALL.into_iter().find(|target| name == target.name())
     }

@@ -1,61 +1,61 @@
 truss-proof-v1
 
 claim operation LinuxUdp.close {
-  subject 3579bc708f5148f8d30a8ddf7607c869fa259c21c4e5829177b13663c4ccde4f
+  subject 415fae2cc0a3d308cea7f0e8e3fe5aa32342357dcd17231d3b4df35264a4b677
 }
 
 claim operation LinuxUdp.local_endpoint {
-  subject 84cb3b9b9d3b7605a429207a01740cf9628bf6e44139f92baba6d46fa1bdc56f
+  subject d04ad211915027d1b5bc5f098c15ffb9961e7c08af5c71b5f10f7e71e93b7a0f
 }
 
 claim operation LinuxUdp.open {
-  subject f565343f94416488e13d3361fe1a3b7051a943622ab01cfd6cbcedc7bb2a4061
+  subject ce099816e154b071ccd4f3d4f8ef4d13d7cdd2b5fbc1708ffbc85fa3fc2a4bc5
 }
 
 claim operation LinuxUdp.open_error {
-  subject 52dbcf5f81b17943b3734359432e97f59aad4b172890725c99601e5605e6174a
+  subject 17351c9dd58d6df105383be291e7c53b16e443b76f61b9aa91e878f99b52c342
 }
 
 claim operation LinuxUdp.receive {
-  subject b0f2f0e96e8ea7d13b6ddd26e7cfe9a0d455c2b6ed3118706d2eed0d57cb1607
+  subject 2d178ec191443e626dc210d87f7b54eb2495c86d58f2e30607e0e7aa3bcff43e
 }
 
 claim operation LinuxUdp.send {
-  subject 7ee050bb98fabc6aaa45dae69becae03179c4a1aa26569b020cdfd6fb55961f2
+  subject 26491a21a20476469984dddfc25805aad380d87eb564f9f508469446d7004e6c
 }
 
 claim support LinuxUdp.decode4 {
-  subject 0ca285a298c68a1ca3cc99a220dc65fb10287516a198fe77fbdc4321c25ae90c
+  subject 2af94b24144794e08c17dff7e68b3d09e224f9c2f47fcad6d8adcb5836751e70
 }
 
 claim support LinuxUdp.decode6 {
-  subject 450f74108586f9d3c17a35009727758b6e8cb5a733564809809b177d80f2c696
+  subject 23b8b01acc0a74ba3b20e85e146585324ab0572dea35f9e7f91b20fb01d49c31
 }
 
 claim support LinuxUdp.encode4 {
-  subject 316959d71a8a7eab198d8e28dadd56997e7dd0aa14a9d7926d76b5c97112d76c
+  subject fca4b5513b0e328219edab42b07a3b7d4ae728dd73fe8da7b33a76deb12dee02
 }
 
 claim support LinuxUdp.encode6 {
-  subject 2a45bdcefd87d3098722174a8b6e6ee85c6407e7faa3ba23bc53604eb157cebb
+  subject db1d6c038b3d8edc583856a226098ed933bffd237d97858365b363255a7a1f94
 }
 
 claim support LinuxUdp.errno_int {
-  subject f31ef33b0d727062827b71c534ef940cbefb104fccdf5313c3856d34884d01d8
+  subject 06f9a7bf0f617660182209d99990b53b4d72b105e64436c6975e34afa10047b4
 }
 
 claim support LinuxUdp.errno_word {
-  subject 7da5c07df6f2811e21991e5b132dc2b55b810dc018034986a8a0354b1447c869
+  subject b853c89c8d054d5efe29162ab288b23618d4f4a307237642dc7b06b0a4d6c7ef
 }
 
 claim support LinuxUdp.failed {
-  subject c0e2caa3a9b9a7e966a534072e80cba69443e01ffc7ba5111e0d9770904a87e4
+  subject bd3922e6448d81db501526d98ab51f32fefc61e81dda1596015a86448be041eb
 }
 
 claim support LinuxUdp.transfer_error {
-  subject c2ef4c129c1273ba90e5601760e5899a1578e75b8396f6cc46dd21f8d10fa5d1
+  subject 0aacf7c5412dae0f5e678e9a79c5a4c2f30c21a0dd589b372ee3dfa639b87880
 }
 
 claim support LinuxUdp.valid {
-  subject 0fcd979cbee34efd69bb68f3de4363338cb9b41566751fc9a0a4f4d86f37c507
+  subject 07cc090ec9709027629e92681b3902c7928f457ceba22bb4362ab66b183afe9e
 }

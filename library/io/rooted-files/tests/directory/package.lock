@@ -2,7 +2,7 @@ truss-bootstrap-lock-v2
 target aarch64-apple-darwin
 package rooted-directory-lifecycle 552f465a36fcca026f69824cea33098f2fcf3b3db2ba05ed2a46ed30d12797b7
 contract RootedDirectories truss/io/rooted-files 1.0.0 503ea9e2d76e9cb34ff33b2eec2188020164c0d7a12b48fcb37741bef5a8a428 72fafee09721112f3eb0629063808630ee9c25bc58602424da21a9153685bcaf
-provider RootedDirectories truss/io/rooted-files/system 1.0.0 e05299961db24b4eefecc869fae1f895b7055ec256f46e1c213126c59cafc3dc 781ca3b08719f97ec2807ac2fdf7f70e8e083b3ff7d50cd14f5b533f04ef41eb
+provider RootedDirectories truss/io/rooted-files/system 1.0.0 be1787df4a3d54faaf05349c4b220989af05be73326ad6866581696245380c9e 781ca3b08719f97ec2807ac2fdf7f70e8e083b3ff7d50cd14f5b533f04ef41eb
 dependency truss/io/rooted-files/system 1.0.0 contract Bytes truss/memory/bytes 1.0.0 acabeebf665cbdbfb6f2a2c82104e57e487944df1b1b8657c8678232aeecbcb9 8c559553fb95c4a68950ccb17d3bfcfc08d69277bbbb88d83dec75def9362972
 dependency truss/io/rooted-files/system 1.0.0 provider Bytes truss/memory/bytes/inline 1.0.0 df6bc5e6c3fabaff6c6d21a583c3a4f94cc0787e7ffb5fcae6111347d794efb7 eda0999b23f73a927c75eda41d661b03e7e4f20eb78e5c65930392a890fa63a6
 dependency truss/io/rooted-files/system 1.0.0 contract RelativePath truss/io/rooted-files/path 1.0.0 30af0d07a963ed777c73595b45e87709a3a801911e523d9a51d140bcea43a450 205ee0ed4ada63ecf7b0993eaacc281d076ee10bfae3c28a367985c90767260c
@@ -13,6 +13,6 @@ dependency truss/memory/bytes/inline 1.0.0 implemented-contract Bytes truss/memo
 proof truss/io/rooted-files 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/io/rooted-files/path 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/io/rooted-files/path/inline 1.0.0 758084507472bf070b28d57040449576945e1bd6ea4601718bba286d158d2f2a
-proof truss/io/rooted-files/system 1.0.0 48001c7f46938a6d9cf51323153981edb89c89a90fae7ad65a88dbdf89733f06
+proof truss/io/rooted-files/system 1.0.0 59b24f6f0cec8117be438d7d5e63b44f22811e9689a5bc1193f18b168f437886
 proof truss/memory/bytes 1.0.0 6bb1af4856e5dcfb820d27b0c950e5e80c76ed1632e91c7267522996a9f1a5ae
 proof truss/memory/bytes/inline 1.0.0 c915747c02cb8ee373cd96986c0eee7ae4b329bc3e766bc4796db000e563306d

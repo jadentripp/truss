@@ -1,89 +1,89 @@
 truss-proof-v1
 
 claim operation DarwinRootedDirectories.close {
-  subject e4460bb25b784cede9c327cd46f72486a8b2606d0f5b8f93de8dcbb81fb87dbc
+  subject a1532288a48ab0c287590a5dc369e196767b09023bcee359e98ea5385927a0c6
 }
 
 claim operation DarwinRootedDirectories.close_file {
-  subject 5ae4ab093dc07fe12d161eec80d87ab805d6c6adf9cd4d09ec6889296e56a538
+  subject 8a7dd14541f86f12b13480a50cd459c6424635008041ffb80416f7759968a3ee
 }
 
 claim operation DarwinRootedDirectories.create_new {
-  subject b2904961da501f7059f489f4cdca550e4d79294abab518148a827f5d896cbf18
+  subject 9c9d449741595462c372383b7c95bf32b889b57c089e8413f8dc956d2e6a14b2
 }
 
 claim operation DarwinRootedDirectories.file_error {
-  subject 0bd4c3288277db46a3a684e2b86444312c2f7cdde366b62757781661bdbc2a26
+  subject 14ca876288e8670cda8e8cd14f9b852ec38b97537902808f0ddadfbff563ee60
 }
 
 claim operation DarwinRootedDirectories.open_child {
-  subject d602fb29df2eb03a63c631178621b8d2631722aa0635b1a02dcd3eec86965cb8
+  subject 9fae3b1fe9e12ad5d91fb7c03659ebc248ad956083a78a5ec2cd32fe0c3f354f
 }
 
 claim operation DarwinRootedDirectories.open_error {
-  subject 0ac08cc5b70c96529c1730cd6c1e371ef4219364076a5906e29c6afa1928be99
+  subject 68b6ae807ec5571b4a5c278c1e83a75f03f2d77ac37aecea3b25cb1ef4978bd0
 }
 
 claim operation DarwinRootedDirectories.open_file {
-  subject f35ecf8a4105a5ce2301048aeac58eb6bb77e70a45e3b2845a8f12c44160db73
+  subject 122058eedc5b140d227ec8cd1b0997f4bae2b1c7d40cc99d8ee0c696a4de63cf
 }
 
 claim operation DarwinRootedDirectories.open_root {
-  subject dcc8e1be7658d1d055dfb6bdec844fbeb81c618b0e62686cfbe37419677d1c5e
+  subject ec45b5f97a64664e02efaf8a7d5956a8209eae5209093adf9759757932508b0b
 }
 
 claim operation DarwinRootedDirectories.read_at {
-  subject 6a0c38d69a0c3c4246acdd753a7da8657915ead94ad4001ae7fd3c095d2aee92
+  subject 00e4b2f68cfae262500050794bf091b69bddd561ee85a86570a7325edf3c4249
 }
 
 claim operation DarwinRootedDirectories.read_chunk {
-  subject 624f8e5335d103c0c16d087443f80f3713baf8d4d8b2e31a3ad1181d5a9c08c6
+  subject 29cfb9e99d31e315cc949fb4cb9034e66a42a3c448f7bbcdf051bdedbf310bda
 }
 
 claim operation DarwinRootedDirectories.remove {
-  subject 0d2f435cbf116c6572c64218259a51a831f75e5fbb52d578e841e31d96823ae1
+  subject 266d5e867de6a4a6d8eecde7c2f4113c67cfea91d92a2bd8462ef665883767e1
 }
 
 claim operation DarwinRootedDirectories.rename {
-  subject 11131254012b590c0aafba5716c9ca99fe465f35850082a3aeb256077f9dec49
+  subject f99fe6c0a876fa0e2d4874267c8e23b6ee9e9c556ac67c59cd134411ebcbeae8
 }
 
 claim operation DarwinRootedDirectories.sync_directory {
-  subject 5b419383c67d51297761838642ec849e1f8dfa127b717f6c1925ebd724b77cac
+  subject b77e96b8c15bf2169022b99cecd6f8617aba6e76ab0ecbfb2bf1a0cd5bac0c7b
 }
 
 claim operation DarwinRootedDirectories.sync_file {
-  subject c6cc4c5cda5e4e67bcf90dba3070d2fa3602a708677c56e254b0d02158c4a09c
+  subject 037ca0405acb178b8148c931fd726a44404c01c1d4832793bbc2fa6713c1921d
 }
 
 claim operation DarwinRootedDirectories.write {
-  subject bdb7bec024c6e3388a6288b38759c7f70f30127b1822181893c9d4bbe15d1bec
+  subject 34116fd7f1af4abbde71f06ff852c7c0e9a1beff105890892101681293457eb6
 }
 
 claim support DarwinRootedDirectories.close_if_open {
-  subject f146d02d65db74da3f41b0fac7db05a3b0d526b3b2e90d96b5f803805929d5de
+  subject 7166c2b77c15c354fe03bb7e260bf9e3ca2e6538befccda0813d38abc4b9f4c1
 }
 
 claim support DarwinRootedDirectories.copy_name {
-  subject eaa92845e0aa59b35f1c986622c22ff5591b5aaa3062a676ab5913ce76c14fb9
+  subject 5138a98a4b5fcc4c8c1e755362c2cc7bdd8b215ea190096e2984d026d8ecb956
 }
 
 claim support DarwinRootedDirectories.error_code {
-  subject 584d874f2cd668d3ff65168397ac9abc1835e879df17e4c35fb3634ca86447b2
+  subject 8d37ca8b863eb4a2012fbf5884ead1c5074f186539d3174fc78da0ee4b8ace6e
 }
 
 claim support DarwinRootedDirectories.failed_directory {
-  subject 076cf26ba3450ba4e1f94051113cde9eeaaab81e274393a6bd8501d1d80b3518
+  subject f9bf98e749fde315dd9299543be0d0b0170eaa994e3ad021e1a8d01f04f45abe
 }
 
 claim support DarwinRootedDirectories.failed_file {
-  subject 82aaa63575b4b29f4bd33b3d64b0f1b4810d57e3683c2dc57b7259ea25132eb0
+  subject b61815a086fe410d99c64f8966121f21e468bbaa5256327e1d257b6c7d0f689e
 }
 
 claim support DarwinRootedDirectories.open_at {
-  subject b7639141b22fed2ccfaa6fa0302ac402967937436673078a59b243fe5860a46e
+  subject a42e8d6a702007e42d0bd887c346ebc42efa1e23b7520c149d2c52ba52b949a8
 }
 
 claim support DarwinRootedDirectories.sync_if_open {
-  subject cdf04e93ab144addb09eeac36b309a0ff7ee52db2a06d8b811fbd66a2c4ad801
+  subject 7e24494513e85ae4ecbdc98d83fa6590e44a989d06292267d14299440c7c30f4
 }

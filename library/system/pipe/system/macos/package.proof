@@ -1,37 +1,37 @@
 truss-proof-v1
 
 claim operation DarwinPipe.close {
-  subject 0f3f2c5540964bac0f6de2fde5ac9aef08d242ef853c66f5520f917ef9c771a3
+  subject ac4e59907548228f2eadc2ecf6a447c055c519beb569cf8987b47f400e40b8a7
 }
 
 claim operation DarwinPipe.close_reader {
-  subject e04355d69533eaa50cb8fe74b5156105e0e64e6fd7420ae4f07f0567df5810a0
+  subject c9be693631ebdd628aa0607ca110030ffdc216fa8bd00620483c3ef84e7a9577
 }
 
 claim operation DarwinPipe.close_writer {
-  subject fa385eb2161ead22059033e0e20df9d774c3ed87321dd027fa62ef3998362e71
+  subject 81184dbc4dfe8e1d479d94ebd5029edcd28f0c56f0746861dd4f57969d889aee
 }
 
 claim operation DarwinPipe.open {
-  subject 6edc7920e107d43d0e02a45e8aa14f7bd905839116c481d7da4867f6d556f2a5
+  subject bab879472f7b6afefea35e799296027210150db5000ce312865f2acc214a01fe
 }
 
 claim operation DarwinPipe.open_error {
-  subject d6f0564199aae285e77797b4f102ee3cf06dbe67db8a1899577e9a5f3a98d35b
+  subject 001b59ddc2c047dae1de9f3f90e9eed2503e10e9598e31459d1b4011e982e2a3
 }
 
 claim operation DarwinPipe.read {
-  subject c6024cd6d0f8d29bf2e1547763dbfa91544408bdf560dd4d307d3d7aedb039bf
+  subject 867502b110656d8ceaaebf19ec492a5e07a734b122316ed77e73b8562965c824
 }
 
 claim operation DarwinPipe.write {
-  subject 76a660410a9079c81c31d8484a43dbdcfa0cbcc564861547d975ccc30b90a8bc
+  subject 1c69fa3a1ea4ed35a98eff84074ec38c60421e74da8943dd6f4c4a3103533ab4
 }
 
 claim support DarwinPipe.close_descriptor {
-  subject fb6c9665d99fb2878b9df3a3720c200fd2df93b8737a9c156ce52a33bc7a9628
+  subject f2125a02a390468788486f97d90adb693c60368e4bc09c1e2ab135d8a32c38a9
 }
 
 claim support DarwinPipe.error_code {
-  subject 0716c74c27b36cbdfcc386e8283745369f5da474094035999a9efdbe26bdbb48
+  subject 9c1f43edeb3d986e2ffebddb89d73a88c1b9b2533dd39a89cb8b484cc62a8de6
 }

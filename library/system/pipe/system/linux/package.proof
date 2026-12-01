@@ -1,37 +1,37 @@
 truss-proof-v1
 
 claim operation LinuxPipe.close {
-  subject 662f6e0188b88369e3fe67e42dee3dc09d909f4661ce7cd5df862327f7d43099
+  subject acd5164203919f87a3c202d663ab2b09c38a2ed4826e08d0187e11aa4ab828a6
 }
 
 claim operation LinuxPipe.close_reader {
-  subject 7829f24cc2bd53a2189eb0652ca0f6d04444296a880da010f2ab5948a3a5c09b
+  subject 55b450ca445c7d091767a7127bdd323a615fdde0dbcf01b700cc057dc8cda936
 }
 
 claim operation LinuxPipe.close_writer {
-  subject 7192a705a833c907464381e8b9484b9c41e79f7b0472c00943b700780b3d5bdb
+  subject 89c52b68aeaf98ff99405c102c19554def1730e8271664323e5a38c20baa628d
 }
 
 claim operation LinuxPipe.open {
-  subject 1dc6a52fdd334dcabe616ebeae7d8678688eb9e617c47179fe379b8b9e9b064f
+  subject 7807570821bc2fa97d7c3a78dd78768e6a2a2a2c98560754e8620df61c606c7f
 }
 
 claim operation LinuxPipe.open_error {
-  subject 615dd57ad4e96272dd8b82e8fb64fdf9ef9aeab54eef69235e62e24a3c963d8f
+  subject 3b16a529daa3a9eef8f5c1ece15b8e68dba421aa389d7c16db0492c00bea6b26
 }
 
 claim operation LinuxPipe.read {
-  subject c36b768f5a751f5eaf88e161a94f90b7f9df2caf3c229b99d2f92d1aa0a96278
+  subject efffe66c355501d81b90db850a234ca75bf99b81cb8757b2d9ab5e54fd3d5bd7
 }
 
 claim operation LinuxPipe.write {
-  subject 491e9f38b9efe36a54e555c2db56f43872625ab6e29aac38a4b698a5fb17c2fd
+  subject 226cca4d01759264feedc89b116d437f607d581f0f9e1a057a1a1331191679f6
 }
 
 claim support LinuxPipe.close_descriptor {
-  subject 7820188152914d357d3dab746986fc822a86ecc90b8dc5b5bad24bec63290348
+  subject 338672c23416f09fd5332a33bbac1ba5fef3fe1667ebf22c6f0e0d513f19bbbe
 }
 
 claim support LinuxPipe.linux_error {
-  subject 5d17f990b51247ae6b729db5ad3236ee41b8a95816047165466f27982e978552
+  subject 40984c5aa4da86ef7e745f02b3022eb2691a3dcead145ca86b4d54a290d975e7
 }

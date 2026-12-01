@@ -1,5 +1,5 @@
 truss-bootstrap-lock-v2
 target x86_64-unknown-linux-gnu
-package truss/network/tls-stream/engine/backend/rustls 756276190103287b759baa654fc9ba87dce0213748c6cf206de6da14b0d6bd91
+package truss/network/tls-stream/engine/backend/rustls a82e17fdc90cdb475e9169abca3e9cdaa099093799803e97361c1a4e2bc3e530
 implemented-contract TlsBackend truss/network/tls-stream/engine/backend 1.0.0 7aaf9da66d536332e8eb15cc7d81febef4eda58c011ce0e46651b92a78df2eb8 ec74cdda39e9b8e71bad2fab5c332d428c21dcb19082f1501f61fd48fc7a00f5
 proof truss/network/tls-stream/engine/backend 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

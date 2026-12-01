@@ -1,9 +1,9 @@
 truss-proof-v1
 
 claim operation DarwinClock.monotonic_nanoseconds {
-  subject 1d5a1f9e408309077b49c04111ba4d069dd0f41f87135c1ecdf26c54e5b20e7f
+  subject b97e684de10dc713413a1e7067fc81ce180c96fccb0bcaefe20848ba68ef91dd
 }
 
 claim operation DarwinClock.unix_seconds {
-  subject 43f4a44ca80a1076ffc016ff022d96e038041a044d1db8fb9bfefa60cb4eaafc
+  subject d79764f07bdf0791a12cba41cd1ab7c03a83714acb6a882c2d2ad0e76b8ee33b
 }

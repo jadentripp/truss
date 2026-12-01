@@ -1,5 +1,6 @@
 package "truss/network/tls-stream/tcp" {
     variant "aarch64-apple-darwin" path "driver"
+    variant "x86_64-apple-darwin" path "driver"
     variant "aarch64-unknown-linux-gnu" path "driver"
     variant "x86_64-unknown-linux-gnu" path "driver"
 }

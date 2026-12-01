@@ -1,17 +1,17 @@
 truss-proof-v1
 
 claim operation LinuxMemory.grow {
-  subject 77d968baef2676f9faae38dcc47588719a65a4199fa54bfcb4eca5feb27488cf
+  subject 1b8f98f653432fa243a5535434d166e9aa59036e6ba00c7862bf0101a779d24c
 }
 
 claim operation LinuxMemory.release {
-  subject cafd0deb25ae7ed316e342f4626959495c1e4e28f0401149afcf051a727278ab
+  subject 6097305c6634ea6f3ccb3053593024c25b154ca1040f13a0454f76d1e3f6f2da
 }
 
 claim operation LinuxMemory.reserve {
-  subject 4c3dda2bcde2c536a74c8dfd33c509df04461be1506b217cd4ae8d831c561934
+  subject e337ede884f20afab0dd31179546c95997dc7baf69161299d1c348f607afc58f
 }
 
 claim support LinuxMemory.copy_prefix {
-  subject ccd357ba03d14ade30eb0d5beb046369d30bcf662d9256e5830f552b4c780261
+  subject 3a12861da0fcf11b149efc111da279b05128f0f4c30e11772b4b4f42d4f2694f
 }

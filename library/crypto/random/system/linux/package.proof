@@ -1,5 +1,5 @@
 truss-proof-v1
 
 claim operation LinuxRandom.fill {
-  subject e373946c1b83c9538099cb954f1e5927fc4fed938761200f8705aa46eaf0e150
+  subject 28dc3d4eec1941a08eacd590159f2a732a651b446822915178c4fa0c50eeadf6
 }

@@ -1,13 +1,13 @@
 truss-proof-v1
 
 claim operation LinuxEnv.lookup {
-  subject aa386b743fbf0ff8c94838b180f7da4b8892fe5d099368f8b89a1eac23005754
+  subject 9306e9ae6ad8b32abde4ca92ace455026e28f27267ed62458d47897ae29fdf03
 }
 
 claim support LinuxEnv.copy_value {
-  subject 4413c3bc22a07f24e799e9f81b4e5e5f3f77d889f76194c990c03246c07d14c0
+  subject 9e950730eb14c14f4cfcac4633cb03294f1f38ac3672adf26f25e040251ad13f
 }
 
 claim support LinuxEnv.measure {
-  subject ab1483d076bbdcb06d85b39da496457eea0940ea5f4385dc8cc5c59526f5deb5
+  subject 44f2392f208dbb9547610e0e6baf0e5f57f5b07199b38f8851c516e3a188ddaf
 }

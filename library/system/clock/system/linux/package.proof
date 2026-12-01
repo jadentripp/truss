@@ -1,9 +1,9 @@
 truss-proof-v1
 
 claim operation LinuxClock.monotonic_nanoseconds {
-  subject 40b4c8630a1a1a2de441920eeb11dc752854021271a50a799cd4401ac3cb031a
+  subject 6e68ee25e96dc9f3e0bd66ce8406273ea912467c9f88d2c1dfb00e8176a6a036
 }
 
 claim operation LinuxClock.unix_seconds {
-  subject fcbd6408341bc29e607542c27f37cf00824b344412caebf5edb38520752c9b33
+  subject 35f787f9a631262b2b6e4dbbfb331e41a3e78e5da9726d3ba9826ac46be9f574
 }

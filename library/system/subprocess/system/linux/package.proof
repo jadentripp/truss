@@ -1,31 +1,31 @@
 truss-proof-v1
 
 claim operation LinuxSubprocess.close_stdin {
-  subject 22aa9c58840b9d662e15fdf98364ac228e93626beace89e35c3a4da43be642fb
+  subject d4dbebcfcb2b9c760eac37e0883d66c2a05c2ee95867c140fcec530a66b0f059
 }
 
 claim operation LinuxSubprocess.close_stdio {
-  subject 83993a165c90cf6ea752f70938a70e0696363d7c0229d3227e227203bd3a816a
+  subject 0445dacda2c2e9819982c07763c769bb48a646ced32b0aa96eaa50c3fb4454c6
 }
 
 claim operation LinuxSubprocess.poll_stdio {
-  subject d3685536bb0503ff6377d76f1ee6416ee5f6d739c9bc34db04ab3e2d50054696
+  subject 311193e784dfe7fe8c9777dfb6cea387c9cd3cd0dd558c1c4c4b6ccc78287a07
 }
 
 claim operation LinuxSubprocess.read_stdout {
-  subject f90bf3970ac821bbd16c0a488288abfcd42661e0b5695f200cbffabe70094a14
+  subject 7d8b3bd0aa0ce5945f1941f395824c82c5aae75d67ed642861e2a6ff6c8ff4db
 }
 
 claim operation LinuxSubprocess.run_inherit {
-  subject 68aaeea8c269de15d953bd6aef216c2ff4552f14193e482ec8651dfe019b6b6f
+  subject c793e4d08277a5f8efd3e6dcfdc35f23e879d6f335b9048b7482e487cbcfa9f2
 }
 
 claim operation LinuxSubprocess.run_replace {
-  subject 49ad16353ae1880b75fa889b3bd93f48449b7a4154db328764bcd22a9e3148a1
+  subject fa941c973542e90a5cedf2934cdc2fb20f1326e924e7f9282b4450f19b674068
 }
 
 claim operation LinuxSubprocess.start_stdio {
-  subject 7ac2ad77e1c2b21146eb1e0e5edb67c6ad035af9df9b82bbfe32d3dc013418b8
+  subject 275d69ec1daf9c03f4d2399992d8572bccad1a007ac69cdf6ea93938147475af
   root 428f63ee09e36211949bd9c7adac93a917aa16b981bf878a3cff28d2482e44fd
   root 2ca186eaaf92b5146e2e046eadb3edcda803be260765ee2d158af13eb41f2072
   root fbad5c4e6e950d6438f4ceff87bf7bf840593f1df6ebde220dd97715fb5cda5c
@@ -33,55 +33,55 @@ claim operation LinuxSubprocess.start_stdio {
 }
 
 claim operation LinuxSubprocess.stdio_setup {
-  subject 01caac1fbfd784489055b298094152c506ea245ced1477327444136ff16f9e05
+  subject e9e9185b0cb2cdf94cd4b697de39221091282c94eb0ca9fc3f633b1a8f74ee94
 }
 
 claim operation LinuxSubprocess.wait_stdio_ready {
-  subject 742c55b01b9ccb0d7ee3f99d771a4e408047bafccbfde6f31026b13ea66ce342
+  subject 0212ca71f787182b03ed6058cb29e189e1d32335d8d6b477fdc8b42adaebee6d
 }
 
 claim operation LinuxSubprocess.write_stdin {
-  subject 2f30d75d79a7f967e05c7badf514d4da2d2f9595571cd5f3a00d747822c194dd
+  subject 72954af31ae21d510e28bf31fae096e9db425eb0f705e0b37b563fe39fc99117
 }
 
 claim support LinuxSubprocess.cancel_stdio {
-  subject 35f995e208f9ebf99c5a23687383b14d538ce347f1015a48aeedf1ae6eb0759c
+  subject 222862180027a242a3ec9089588fcaf1b69154922470ed57cf0ae47823d209c2
 }
 
 claim support LinuxSubprocess.close_stdio_fd {
-  subject f1ff68749fa5ee9d0b080a94c0edb56da59fa591d8d24de0fe10d2f1462f493b
+  subject cf510c0c91181ee308f96e12be2126b9c37e33d4d16fe085e2c00e4943af1e9b
 }
 
 claim support LinuxSubprocess.open_stdio_pipe {
-  subject 7225e87538292a6237069039a37a961fefdbdddf93b7688aa8ee488114091fe9
+  subject eaab3682909109c32bebdc4760ca0e3bb12a80e192a88240b0639be256050bc8
 }
 
 claim support LinuxSubprocess.stdio_int_error {
-  subject 3247049c3103df5873a23d84ad8ca857c19c42edfb212db257cf90af85dd3c7c
+  subject 96a039f4fa39dd0086024f813a2deecaef4cab6dfdf87bd6f8d2898d1ac80d4a
 }
 
 claim support LinuxSubprocess.stdio_ready_row {
-  subject 7a874faeada4896f8eb41d8c6fbb34bea19ba89d9936a84dbbb0d2fbabf48640
+  subject b786f0d5507a6748d735a0350b55613aaaab7a872ecf5e36ed0ab29611a62e82
 }
 
 claim support LinuxSubprocess.stdio_transfer_error {
-  subject 5c3f0064daed57612f270984ad28cb8dcf61de2850e086f5ca320d3d2d6efa8a
+  subject b30bf51fa5e30d681f5764a2d15013520ee3c802e1254cbaccaf7e90b85773fb
 }
 
 claim support LinuxSubprocess.valid_arguments {
-  subject 24cb1ae284967e0b6ba75dffb1b305fd1360f5b04207c7b780296979b66f5a45
+  subject 00c0deefbaeec4c3dc56785e87241a2826a9346130a92f8814b0f2bff691580a
 }
 
 claim support LinuxSubprocess.valid_environment {
-  subject 2fbd71eb84efd1d12640f491b4e0e89a829caad38986ba92388074ebff9d6303
+  subject 28c43f7d878763a77eb3dcc7e0bb058b8efa1003626185ccf57c271f1eaf2c9f
 }
 
 claim support LinuxSubprocess.valid_path {
-  subject 215967c692164210da38f8cfe192cfea25a73b123dce15f0fa57aae470922881
+  subject ec6a07a813b2970e37d05a349432b143f288f637f4640722c5b0e112d71ddbb1
 }
 
 claim support LinuxSubprocess.wait_stdio {
-  subject 7b58d0c77864fba3f8552f18ad200656adadcb2bd57c237d85ceae6e8a752305
+  subject 7fb62455538323786823a9fcfaffd0b822fde9d3eb16c139759d521139e109ba
 }
 
 witness affine 428f63ee09e36211949bd9c7adac93a917aa16b981bf878a3cff28d2482e44fd for 07f637002f4c1feadbd0f342e7430bc7b565174fc677197eeedd1acc2f854002 {

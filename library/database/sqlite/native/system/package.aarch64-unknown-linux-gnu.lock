@@ -1,5 +1,5 @@
 truss-bootstrap-lock-v2
 target aarch64-unknown-linux-gnu
-package truss/database/sqlite/native/system d7861ab7a91110513c5e4460a5ef44748f163ad7d051e4234bba31410f686f80
+package truss/database/sqlite/native/system 9ec1bba852da96d9882f816c5c762fb8349e30971a1335dc07d1260a77a20772
 implemented-contract SqliteNative truss/database/sqlite/native 1.0.0 26c44bf1fc28b2484844b67e853e3963e5fa86ed491b6881c0adb312a2da5fd9 33ba6e6f80f1e40cfdf49d25490a6f3f061c479db64969f235872f8ac1064734
 proof truss/database/sqlite/native 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
