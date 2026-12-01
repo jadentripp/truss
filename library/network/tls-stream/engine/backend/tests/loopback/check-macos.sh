@@ -14,13 +14,17 @@ checkout=$(CDPATH= cd -- "$backend/../../../../.." && pwd -P)
 work=$(mktemp -d "${TMPDIR:-/tmp}/truss-tls-engine.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-target=aarch64-apple-darwin
+case "$(uname -m)" in
+    arm64) target=aarch64-apple-darwin; lock=package.lock ;;
+    x86_64) target=x86_64-apple-darwin; lock=package.$target.lock ;;
+    *) printf 'unsupported macOS architecture\n' >&2; exit 2 ;;
+esac
 export TRUSS_LIBRARY_ROOT="$checkout"
 mkdir -p "$work/probe" "$work/backend/rustls/adapter"
-cp "$fixture/main.truss" "$fixture/package.truss" "$fixture/package.lock" "$work/probe/"
-cp "$backend/package.truss" "$backend/package.lock" "$backend/package.proof" "$backend/tls_backend.truss" \
+cp "$fixture/main.truss" "$fixture/package.truss" "$fixture/$lock" "$work/probe/"
+cp "$backend/package.truss" "$backend/$lock" "$backend/package.proof" "$backend/tls_backend.truss" \
     "$work/backend/"
-cp "$backend/rustls/package.truss" "$backend/rustls/package.lock" "$work/backend/rustls/"
+cp "$backend/rustls/package.truss" "$backend/rustls/$lock" "$work/backend/rustls/"
 cp "$backend/rustls/adapter/package.truss" "$backend/rustls/adapter/package.proof" \
     "$backend/rustls/adapter/rustls_backend.truss" "$work/backend/rustls/adapter/"
 
@@ -34,9 +38,9 @@ done
 
 bundle=$work/bundle
 sh "$backend/tests/stage-native-fixture.sh" "$bootstrap" "$target" "$work/probe" "$bundle"
-"$bootstrap" build-native "$work/probe" "$bundle" loopback-bootstrap
-"$bootstrap" build-native --compiler "$self_hosted" "$work/probe" "$bundle" loopback-self-hosted
+"$bootstrap" build-native --target "$target" "$work/probe" "$bundle" loopback-bootstrap
+"$bootstrap" build-native --compiler "$self_hosted" --target "$target" "$work/probe" "$bundle" loopback-self-hosted
 for image in loopback-bootstrap loopback-self-hosted; do
-    "$bootstrap" verify-native --bound --package "$work/probe" "$bundle" "$image"
+    "$bootstrap" verify-native --target "$target" --bound --package "$work/probe" "$bundle" "$image"
     "$bundle/$image" --system-roots
 done

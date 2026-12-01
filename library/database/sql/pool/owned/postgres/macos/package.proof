@@ -1,85 +1,85 @@
 truss-proof-v1
 
 claim operation InlineOwnedPool.begin {
-  subject 28062bc99648b604f0dd1d3314c54fea100de4ed4f5560cd0cfe077d53e3cb8d
+  subject 182106d82070febb19674ab617f4b01037c9e4a59fda63d7b8e9d8df1d6f9a75
 }
 
 claim operation InlineOwnedPool.bind_bytes {
-  subject 035cbf61e1a112f5c5ca04e17f5c84b4d98d9e0575c75cd622e9eca4a2a7c545
+  subject 7a9d7e1a1789c97e69b6e1f3bc816df7723ab6b093749a923d1190e76ab5f96a
 }
 
 claim operation InlineOwnedPool.bind_scalar {
-  subject e17d0fc35c9da241e0c9f1f102ed498e61f8747b02d84053a743ed39ae87ea12
+  subject c361f6014d6e372c46f1af7915b08c2cbb7e2d9df95efba7cef46e88c7b234b2
 }
 
 claim operation InlineOwnedPool.checkout {
-  subject 6b192423c410d117f6d71d0f6a0ab9d03261ae6e2d97110124314d8c41c55b4c
+  subject d96a68f2fef3b7840a53ef7fed9fc5c909c24547755440c305a6ab6b4deeac31
 }
 
 claim operation InlineOwnedPool.close {
-  subject 8114f95f43fc41bf61018dea8cc4e3e0cbcff2f2e9c0b1b922aaa854ca5c25b8
+  subject 2468da5e048d18bbce32575664c58bdeb8a4357dd808bf1886033406efd87a42
 }
 
 claim operation InlineOwnedPool.column {
-  subject f3a1336877a7a0382d4acb75bde05037ad3220b2b1abcfd0a13fd54e3281cacf
+  subject 9c49bd1cb7ca2edc9cbf84ee977e1ddc6dbcdc7a56aa8c8c5c7b92b8bdf34c6f
 }
 
 claim operation InlineOwnedPool.column_byte {
-  subject 5433346ea0a48feda3bc22a61f612e855cf4fe276d053223858e86df4f478de3
+  subject a5cc4828a98daff0f36408e1dfafa24567c768ef2c2686822d5cb9252040a7fc
 }
 
 claim operation InlineOwnedPool.commit {
-  subject 0e4c04556178ffcb89bf1193c9be99c3c96812fdb686cb53b9b6ff52602f2c9a
+  subject fa8586000a8f3615274e2b2bbafee91dcb5c3a515e396927199dd2b72a1757f9
 }
 
 claim operation InlineOwnedPool.execute {
-  subject e0b808b1d2d3bcf9ca3b6ff428b6610f619a8e6202ba2b6ad664c4e6f4f3b553
+  subject 69fd5180a255dc56f7e244714d363a4192c9ffb0d6993f1e35df3e1540382c83
 }
 
 claim operation InlineOwnedPool.finish_rows {
-  subject 6f087f36f698caee6ea89c93ce915e4a454a600cb88e0bb3c95c594a610d4432
+  subject a862c769146489a49f24f15a74c6b8581a68c728779dca4820c37ae56b6a8f01
 }
 
 claim operation InlineOwnedPool.give_back {
-  subject 49eb271580763a345c638959e7344a34cc5c7c05bb26276c99a4b6fd0ca37725
+  subject cf7272901258e0330d3aaf9f8df1f319a26df40d8dc42e1f2d8ce093cb11f89e
 }
 
 claim operation InlineOwnedPool.next_row {
-  subject 543560995d0bc623df17ca0f87e9ec809936c24ae5644a2d35529dba51bd9321
+  subject a4a1436e6cc0c292240f9b547f47516436484a5492251d58dfca1aa918a3309c
 }
 
 claim operation InlineOwnedPool.open {
-  subject 8cf8fd68fd96c27be1a8b81ffaeac99a51aa044883f97f68877e7ac90da633ad
+  subject cc232ec9fab6fc845cda8e0d05e77768bce3a2ccaaae050064e627bb933689b0
 }
 
 claim operation InlineOwnedPool.prepare {
-  subject 67996ef935cf73964705a1783c0a774c5c67935f962d4e71221e2fc818cd8210
+  subject b9d44692a43cda699f964249ae2b16d17a5ef35bfd3c61400bd4611fb1845924
 }
 
 claim operation InlineOwnedPool.resume {
-  subject cf74bd7b3515f2e8bcfc78bc26dbe2489bf4b81f002d21d705b95fbd1cefba04
+  subject 75261c5011a16a91001d77bfae6d15610e93552e7e9643e7217a69783bccfdc7
 }
 
 claim operation InlineOwnedPool.retire {
-  subject d52e433361a7a14c2d55df68d56706eab7690970cb0d6df631082edcbcbf15e8
+  subject cfe34a49b6ee45618f52cc7428d5877fe47d108364ece480b6e92b8517e7759f
 }
 
 claim operation InlineOwnedPool.retire_dirty {
-  subject e6ac4196dc1f1ce194b1bfebe3a0e46e8c2f4fa1e0b7d6aaca022da2d3a800c9
+  subject 5e520e49dda71f7b599d12d98df8dc8271f51ba80c0834fd36a6693a87827000
 }
 
 claim operation InlineOwnedPool.retire_rows {
-  subject 63401fb017749f589e3269ea06ea51c6f4a3359bde74c3cb4ef4641d7984824a
+  subject 2d99295a322d1f3e4f3a5d75d36b189083d6e3448fdb7675cfdaf5aa026f6e55
 }
 
 claim operation InlineOwnedPool.retire_statement {
-  subject 7a196b1e93b0f495f1950301cea8089f9a3a7ebefcab3dee4fa9be076a3f31a9
+  subject eb9cacc7e7342c4da529ebb7e0c316ae27f0d32949c1da476faf48d3231ba64e
 }
 
 claim operation InlineOwnedPool.rollback {
-  subject a820b10c896fc24e4370baccf6c52d98fad0ab874935734495855032bf718478
+  subject b6b2536c1c8febfa8148b50d2f2de31319189de317468ab9d390e4f60c889a7d
 }
 
 claim operation InlineOwnedPool.rows {
-  subject 5cb438ba82761853f0eb9d5e45cc9c8997f6a86f6445757f22c53f416bd62da6
+  subject b54fe52195fa0b53def958afe601ab75cc71c51d0c3d09939dbd5e627aebb155
 }

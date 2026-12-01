@@ -19,13 +19,25 @@ digest() {
 }
 
 case "$target" in
-    aarch64-apple-darwin)
+    aarch64-apple-darwin | x86_64-apple-darwin)
+        if [ "$target" = aarch64-apple-darwin ]; then
+            package_lock=package.lock
+            native_lock=package.native.lock
+            set --
+        else
+            # The x86-64 linker signs and chains fixups only on request.
+            package_lock=package.$target.lock
+            native_lock=package.$target.native.lock
+            MACOSX_DEPLOYMENT_TARGET=12.0
+            export MACOSX_DEPLOYMENT_TARGET
+            set -- -C link-arg=-Wl,-adhoc_codesign
+        fi
         if [ -z "$prebuilt" ]; then
             cargo rustc --offline --locked --release --target "$target" --target-dir "$work/cargo" \
                 --manifest-path "$tests/../rustls/native/Cargo.toml" -- \
                 -C link-arg=-Wl,-install_name,@loader_path/libtruss-tls-engine.dylib \
                 -C link-arg=-Wl,-current_version,1.0.0 -C link-arg=-Wl,-compatibility_version,1.0.0 \
-                -C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains
+                -C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains "$@"
             source="$work/cargo/$target/release/libtruss_tls_engine.dylib"
         else
             source="$prebuilt/libtruss-tls-engine.dylib"
@@ -34,9 +46,9 @@ case "$target" in
         mkdir "$work/prebuilt"
         cp "$source" "$work/prebuilt/$name"
         printf 'truss-native-tls-engine-lock-v1\ntarget %s\nbackend rustls\npackage-lock %s\n%s %s\n' \
-            "$target" "$(digest "$package/package.lock")" "$name" "$(digest "$work/prebuilt/$name")" \
-            > "$work/prebuilt/package.native.lock"
-        "$bootstrap" stage-native --rustls "$package" "$work/prebuilt" "$bundle"
+            "$target" "$(digest "$package/$package_lock")" "$name" "$(digest "$work/prebuilt/$name")" \
+            > "$work/prebuilt/$native_lock"
+        "$bootstrap" stage-native --target "$target" --rustls "$package" "$work/prebuilt" "$bundle"
         ;;
     aarch64-unknown-linux-gnu | x86_64-unknown-linux-gnu)
         if [ -z "$prebuilt" ]; then

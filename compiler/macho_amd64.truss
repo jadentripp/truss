@@ -552,6 +552,7 @@ function amd64_unsupported_darwin() -> UInt8 effects { write_stderr } {
 
 function build_sized_amd64_macho(
     words: &Slice<UnsignedWord>, length: UnsignedWord, identities: &Slice<UInt8>, source: &Slice<UInt8>,
+    candidate: Bool,
 ) -> BuiltExecutable imports Memory = Memory
     effects { host_io, read(words), read(identities), read(source), write_stderr } {
     // The function names follow the operation stream, as for the ARM64 image.
@@ -621,6 +622,13 @@ function build_sized_amd64_macho(
     }
     let mutable order: [UnsignedWord; DARWIN_AMD64_IMPORT_ROWS] = [0; DARWIN_AMD64_IMPORT_ROWS]
     let usage = macho_amd64_select(&used, &mutable order, &names)
+    let rustls = bitwise_and(usage.libraries, MACHO_LIBTLS_ENGINE) != 0
+    if rustls and candidate == false {
+        return amd64_build_error(&"truss: Rustls native import requires truss build-native\n")
+    }
+    if candidate and rustls == false {
+        return amd64_build_error(&"truss: native candidate requires a managed Rustls import\n")
+    }
     let mutable locations = match workspace_words(NATIVE_LAYOUT_HEADER_WORDS + 2 * size.entries) {
         Success(owner) => owner,
         Error(_) => { return amd64_build_error(&"truss: could not allocate macOS amd64 function ranges\n") },
@@ -670,5 +678,7 @@ function build_sized_amd64_macho(
         return BuiltExecutable { image: image, length: 0 }
     }
     let written = macho_amd64_seal(&text, &tables, &names, &order, &evidence[0..evidence_size], &mutable image)
+    // Preserve the signature for the restored header and make the candidate inert.
+    if candidate and written != 0 { macho_copy(&mutable image, 0, &"TRUSSC2N", 0, 8) }
     BuiltExecutable { image: image, length: written }
 }

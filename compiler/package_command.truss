@@ -70,6 +70,9 @@ function compiler_command(argc: UnsignedWord) -> UInt8 imports Storage = Memory 
     if source_path_matches(&argument, 0, size - 1, &"format") {
         return format_command(argc)
     }
+    if source_path_matches(&argument, 0, size - 1, &"darwin-amd64-native-candidate") {
+        return native_candidate_command(argc, DarwinAmd64NativeCandidate)
+    }
     if source_path_matches(&argument, 0, size - 1, &"native-candidate") {
         return native_candidate_command(argc, DarwinNativeCandidate)
     }
@@ -254,14 +257,15 @@ enum PackageTargetMode {
     LinuxAmd64SqliteVersionCandidate, LinuxAmd64SqliteLifecycleCandidate, LinuxAmd64SqliteQueryCandidate,
     LinuxAmd64SqliteSharedCandidate, LinuxAmd64SqliteToolCandidate,
     LinuxAmd64TlsEngineCandidate, LinuxTlsEngineCandidate,
-    DarwinAmd64, DarwinAmd64Locked,
+    DarwinAmd64, DarwinAmd64Locked, DarwinAmd64NativeCandidate,
 }
 
 function package_target_locked(target: PackageTargetMode) -> Bool {
     target == DarwinArm64Locked or target == LinuxArm64Locked or target == LinuxAmd64Locked
         or target == DarwinAmd64Locked
         or amd64_native_candidate_mode(target)
-        or target == DarwinNativeCandidate or target == LinuxSqliteCandidate
+        or target == DarwinNativeCandidate or target == DarwinAmd64NativeCandidate
+        or target == LinuxSqliteCandidate
         or target == LinuxSqliteLifecycleCandidate or target == LinuxSqliteQueryCandidate
         or target == LinuxSqliteSharedCandidate or target == LinuxSqliteToolCandidate
         or target == LinuxTlsEngineCandidate
@@ -1138,7 +1142,8 @@ function package_elf_profile(option: UnsignedWord) -> UnsignedWord {
 }
 
 function package_build_is_candidate(native: UnsignedWord) -> Bool {
-    native == RESOLUTION_DARWIN_CANDIDATE or package_elf_profile(native) > NATIVE_ELF_TARGET
+    native == RESOLUTION_DARWIN_CANDIDATE or native == RESOLUTION_AMD64_DARWIN_CANDIDATE
+        or package_elf_profile(native) > NATIVE_ELF_TARGET
 }
 
 function package_build_image(words: &Slice<UnsignedWord>, length: UnsignedWord, identities: &Slice<UInt8>,
@@ -1146,7 +1151,9 @@ function package_build_image(words: &Slice<UnsignedWord>, length: UnsignedWord, 
     effects { host_io, read(words), read(identities), read(source), write_stderr } {
     let triple = resolution_target_triple(native)
     let profile = package_elf_profile(native)
-    if triple == Amd64DarwinTarget { return build_sized_amd64_macho(words, length, identities, source) }
+    if triple == Amd64DarwinTarget {
+        return build_sized_amd64_macho(words, length, identities, source, native == RESOLUTION_AMD64_DARWIN_CANDIDATE)
+    }
     if triple == Amd64LinuxTarget {
         if native_elf_tls_profile(profile) { return build_sized_amd64_tls(words, length, identities, profile) }
         if profile != 0 {

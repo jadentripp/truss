@@ -166,7 +166,7 @@ proof truss/database/postgres/bind 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687
 proof truss/database/postgres/bind/inline 1.0.0 3d03549ee6b18a518ac5b562dda4b90e1a0835f6417cbead911e9666c68158c5
 proof truss/database/postgres/cancel-wire 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/database/postgres/cancel-wire/inline 1.0.0 0d8692cb60f27ea2288a512644185efedea5c2a5afb47fcb07f9c924bba5bf95
-proof truss/database/postgres/client 1.0.0 7193f42b6b7522b96b98d791ab8f6153eff37b962f9330e09efef16e71d7b791
+proof truss/database/postgres/client 1.0.0 30a5e85c97ecb23723a4089f80eaa8d4bba7b9e284208698aae04cf84b35a3e7
 proof truss/database/postgres/description 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/database/postgres/description/inline 1.0.0 58bc38668ca89077975c785634a584cf14e0a721c170cf06556935229971f52d
 proof truss/database/postgres/messages 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
@@ -185,7 +185,7 @@ proof truss/database/sql 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c7
 proof truss/database/sql/pool 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/database/sql/pool/inline 1.0.0 8bc20cc45f47ea0f835137937bcef7dc17dbb85f1f4572bb23795a98769c8bc7
 proof truss/database/sql/pool/owned 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
-proof truss/database/sql/pool/owned/postgres 1.0.0 128fc060340f5444183394b79ca1439b09ae45a22f3b0d2c9748491da70a9dc1
+proof truss/database/sql/pool/owned/postgres 1.0.0 239967797171a1149e4c123b24e1974350dbe23e046acb504270c1eb79032cbb
 proof truss/encoding/base64 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/encoding/base64/inline 1.0.0 cbea0a12315d3331df0ec7173f964b8abf4c83bb6c48909808eb109a13522a50
 proof truss/encoding/byte-order 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
@@ -206,10 +206,10 @@ proof truss/network/tls-stream 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b5
 proof truss/network/tls-stream/credentials 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/network/tls-stream/credentials/files 1.0.0 2a074facbafa04d774c042883e0c4994595d8a409ef165c2c591e69ecd26433b
 proof truss/network/tls-stream/engine/backend 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
-proof truss/network/tls-stream/engine/backend/rustls 1.0.0 f34a97fb91e267a8b60accc40e106c94c3612f8e636c450f8439270b2509734d
+proof truss/network/tls-stream/engine/backend/rustls 1.0.0 0b9adc26d709d0c9850c62a6770ba2a3ea3bb6e476417c2b22f5661be2909769
 proof truss/network/tls-stream/engine/configuration 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/network/tls-stream/engine/configuration/inline 1.0.0 7e15e354d70139f170abfca46669af8a1f6d03bbbe6e66dda999436336deffa8
-proof truss/network/tls-stream/tcp 1.0.0 85532970a3dde6e15a129a90d98f25e6712edd394863af9a748d54777940ec80
+proof truss/network/tls-stream/tcp 1.0.0 a05958a10306941b7beb1b8ce551d64145b8698ae8e06d259a7747db2e639801
 proof truss/system/clock 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/system/clock/system 1.0.0 a7c9b64ca3a0930180ec2c37b2786f4a762e99bd29f65631ffd24ff6dd7d7db9
 proof truss/system/process 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

@@ -21,6 +21,11 @@ pub(crate) struct Adapter {
     pub(crate) digest: [u8; 32],
 }
 
+/// Every audited adapter.
+pub(crate) fn all() -> &'static [Adapter] {
+    &adapters::ADAPTERS
+}
+
 /// An adapter by name, including the byte built-ins.
 pub(crate) fn named(name: &str) -> Option<&'static Adapter> {
     adapters::ADAPTERS

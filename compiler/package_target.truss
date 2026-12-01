@@ -37,7 +37,9 @@ function package_target_mode(target: PackageTargetTriple, locked: Bool) -> Packa
 }
 
 function package_target_triple(mode: PackageTargetMode) -> PackageTargetTriple {
-    if mode == DarwinAmd64 or mode == DarwinAmd64Locked { return Amd64DarwinTarget }
+    if mode == DarwinAmd64 or mode == DarwinAmd64Locked or mode == DarwinAmd64NativeCandidate {
+        return Amd64DarwinTarget
+    }
     if mode == LinuxAmd64 or mode == LinuxAmd64Locked or amd64_native_candidate_mode(mode) {
         return Amd64LinuxTarget
     }

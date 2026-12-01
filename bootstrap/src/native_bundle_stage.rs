@@ -2,7 +2,7 @@
 
 //! Publish a qualified offline TLS bundle for a locked consumer.
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 mod darwin {
     use std::{
         ffi::{CString, OsStr, OsString, c_char, c_int, c_uint},
@@ -15,8 +15,8 @@ mod darwin {
     use crate::{
         native::Stage,
         native_dependencies::{
-            Directory, ENGINE_FILE, MAX_ARTIFACT, MAX_NATIVE_LOCK, NATIVE_LOCK, PACKAGE_LOCK,
-            approve_build, approved_rustls_engine, direct_name,
+            Directory, ENGINE_FILE, MAX_ARTIFACT, MAX_NATIVE_LOCK, approve_build,
+            approved_rustls_engine, direct_name, native_lock_name,
         },
         package::Inputs,
         target::Target,
@@ -35,13 +35,22 @@ mod darwin {
     }
 
     pub(crate) fn execute(args: &[OsString]) -> Result<ExitCode, String> {
+        let (target, args) = match args {
+            [flag, name, tail @ ..] if flag == "--target" => (
+                Target::parse(name)
+                    .filter(|target| matches!(target, Target::DarwinArm64 | Target::DarwinAmd64))
+                    .ok_or("stage-native requires a macOS target")?,
+                tail,
+            ),
+            _ => (Target::DarwinArm64, args),
+        };
         let (package, backend, destination) = match args {
             [flag, package, backend, destination] if flag == "--rustls" => {
                 (package, backend, destination)
             }
             [package, backend, destination] => (package, backend, destination),
             _ => return Err(
-                "usage: truss stage-native [--rustls] PACKAGE PREBUILT_DIRECTORY BUNDLE_DIRECTORY"
+                "usage: truss stage-native [--target TARGET] [--rustls] PACKAGE PREBUILT_DIRECTORY BUNDLE_DIRECTORY"
                     .into(),
             ),
         };
@@ -53,7 +62,7 @@ mod darwin {
                 "package, prebuilt backend, and output directory paths must be nonempty".into(),
             );
         }
-        let inputs = Inputs::resolve_with_overrides(Path::new(package), &[], Target::DarwinArm64)?;
+        let inputs = Inputs::resolve_with_overrides(Path::new(package), &[], target)?;
         inputs.check_saved_workspace_lock()?;
         let loaded = inputs.load_checked_lock()?;
         if !loaded.bindings.iter().any(|binding| {
@@ -86,14 +95,14 @@ mod darwin {
             .mode(0o700)
             .create(&candidate)
             .map_err(|error| path_error(&candidate, error))?;
-        stage_rustls(&source, &candidate, inputs.lock.as_bytes())?;
-        let approval = approve_build(&candidate, loaded.lock_id)?;
+        stage_rustls(&source, &candidate, inputs.lock.as_bytes(), target)?;
+        let approval = approve_build(&candidate, loaded.lock_id, target)?;
         let staging_root =
             Directory::open(stage.path()).ok_or("native staging directory unreadable")?;
         match publish(&staging_root, &parent, &leaf) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                let existing = approve_build(&destination, loaded.lock_id)
+                let existing = approve_build(&destination, loaded.lock_id, target)
                     .map_err(|error| format!("existing native bundle differs: {error}"))?;
                 if existing != approval {
                     return Err("existing native bundle differs from the staged profile".into());
@@ -110,15 +119,19 @@ mod darwin {
         source: &Directory,
         destination: &Path,
         package_lock: &[u8],
+        target: Target,
     ) -> Result<(), String> {
-        for (leaf, limit) in [(NATIVE_LOCK, MAX_NATIVE_LOCK), (ENGINE_FILE, MAX_ARTIFACT)] {
+        for (leaf, limit) in [
+            (native_lock_name(target), MAX_NATIVE_LOCK),
+            (ENGINE_FILE, MAX_ARTIFACT),
+        ] {
             let name = direct_name(OsStr::new(leaf)).expect("fixed native backend leaf");
             let bytes = source
                 .read(&name, limit)
                 .ok_or_else(|| format!("approved prebuilt {leaf} missing or unreadable"))?;
             write(&destination.join(leaf), &bytes)?;
         }
-        write(&destination.join(PACKAGE_LOCK), package_lock)
+        write(&destination.join(target.lock_name(false)), package_lock)
     }
 
     fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -149,10 +162,10 @@ mod darwin {
     }
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 pub(crate) use darwin::execute;
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn execute(_: &[std::ffi::OsString]) -> Result<std::process::ExitCode, String> {
-    Err("native dependency staging requires ARM64 Darwin".into())
+    Err("native dependency staging requires macOS".into())
 }

@@ -65,7 +65,7 @@ proof truss/network/tls-stream/client/pump/inline 1.0.0 45f9c8259d03453df3dd250f
 proof truss/network/tls-stream/credentials 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/network/tls-stream/credentials/files 1.0.0 2a074facbafa04d774c042883e0c4994595d8a409ef165c2c591e69ecd26433b
 proof truss/network/tls-stream/engine/backend 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
-proof truss/network/tls-stream/engine/backend/rustls 1.0.0 f34a97fb91e267a8b60accc40e106c94c3612f8e636c450f8439270b2509734d
+proof truss/network/tls-stream/engine/backend/rustls 1.0.0 0b9adc26d709d0c9850c62a6770ba2a3ea3bb6e476417c2b22f5661be2909769
 proof truss/network/tls-stream/engine/configuration 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a
 proof truss/network/tls-stream/engine/configuration/inline 1.0.0 7e15e354d70139f170abfca46669af8a1f6d03bbbe6e66dda999436336deffa8
 proof truss/system/clock 1.0.0 e4d407c08fd9ce6ce42b3373fee4d41e2ec8687c7b51773c763bfc5a13c35f3a

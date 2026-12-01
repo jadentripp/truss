@@ -10,11 +10,18 @@ use std::{
 
 use truss::digest::Digest;
 
-use crate::package::Coordinate;
+use crate::{package::Coordinate, target::Target};
 
-pub(crate) const NATIVE_LOCK: &str = "package.native.lock";
-pub(crate) const PACKAGE_LOCK: &str = "package.lock";
 pub(crate) const ENGINE_FILE: &str = "libtruss-tls-engine.dylib";
+
+/// The native lock of a macOS bundle. Each target but the default names its
+/// lock, as its package lock does.
+pub(crate) const fn native_lock_name(target: Target) -> &'static str {
+    match target {
+        Target::DarwinAmd64 => "package.x86_64-apple-darwin.native.lock",
+        _ => "package.native.lock",
+    }
+}
 
 // SHA-256 of the bound contract manifest and source IDs followed by the
 // provider manifest and source IDs, in the order used for provider definitions.
@@ -71,8 +78,10 @@ pub(crate) fn build_destination(directory: &Path, name: &OsStr) -> Result<PathBu
     {
         return Err("invalid native output file name".into());
     }
-    if [NATIVE_LOCK, PACKAGE_LOCK, ENGINE_FILE]
-        .iter()
+    if [Target::DarwinArm64, Target::DarwinAmd64]
+        .into_iter()
+        .flat_map(|target| [native_lock_name(target), target.lock_name(false)])
+        .chain([ENGINE_FILE])
         .any(|reserved| bytes.eq_ignore_ascii_case(reserved.as_bytes()))
     {
         return Err("native output would replace a reserved bundle file".into());
@@ -80,7 +89,7 @@ pub(crate) fn build_destination(directory: &Path, name: &OsStr) -> Result<PathBu
     Ok(directory.join(name))
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 mod darwin {
     use std::{
         ffi::{CString, OsStr, OsString, c_char, c_int},
@@ -96,7 +105,7 @@ mod darwin {
 
     use truss::digest::{Digest, sha256};
 
-    use super::{Approval, ENGINE_FILE, NATIVE_LOCK, PACKAGE_LOCK};
+    use super::{Approval, ENGINE_FILE, native_lock_name};
     use crate::{linked, native_evidence, package::Inputs, target::Target};
 
     pub(crate) const MAX_ARTIFACT: usize = 8 * 1024 * 1024;
@@ -176,11 +185,11 @@ mod darwin {
         .then_some(digest)
     }
 
-    fn read_pins(bytes: &[u8]) -> Option<(&str, &str)> {
+    fn read_pins(bytes: &[u8], target: Target) -> Option<(&str, &str)> {
         let text = std::str::from_utf8(bytes).ok()?;
         let mut lines = text.strip_suffix('\n')?.split('\n');
         if lines.next()? != "truss-native-tls-engine-lock-v1"
-            || lines.next()? != "target aarch64-apple-darwin"
+            || lines.next()?.strip_prefix("target ")? != target.name()
             || lines.next()? != "backend rustls"
         {
             return None;
@@ -208,6 +217,8 @@ mod darwin {
 
     const MH_MAGIC_64: u32 = 0xfeed_facf;
     const CPU_TYPE_ARM64: u32 = 0x0100_000c;
+    const CPU_TYPE_X86_64: u32 = 0x0100_0007;
+    const CPU_SUBTYPE_X86_64_ALL: u32 = 3;
     const MH_EXECUTE: u32 = 2;
     const MH_DYLIB: u32 = 6;
     const MH_TWOLEVEL: u32 = 0x80;
@@ -291,7 +302,11 @@ mod darwin {
         }
     }
 
-    fn loader_graph(bytes: &[u8], role: Role) -> Option<u16> {
+    fn loader_graph(bytes: &[u8], role: Role, target: Target) -> Option<u16> {
+        let (cpu, subtype) = match target {
+            Target::DarwinAmd64 => (CPU_TYPE_X86_64, CPU_SUBTYPE_X86_64_ALL),
+            _ => (CPU_TYPE_ARM64, 0),
+        };
         const HEADER: usize = 32;
         let expected = if role.executable() {
             MH_EXECUTE
@@ -299,8 +314,8 @@ mod darwin {
             MH_DYLIB
         };
         if word(bytes, 0)? != MH_MAGIC_64
-            || word(bytes, 4)? != CPU_TYPE_ARM64
-            || word(bytes, 8)? != 0
+            || word(bytes, 4)? != cpu
+            || word(bytes, 8)? != subtype
             || word(bytes, 12)? != expected
             || word(bytes, 24)? & (MH_TWOLEVEL | MH_FORCE_FLAT) != MH_TWOLEVEL
             || word(bytes, 28)? != 0
@@ -349,12 +364,13 @@ mod darwin {
         label: &str,
         pin: &str,
         role: Role,
+        target: Target,
     ) -> Result<(), String> {
         let bytes = read_file(directory, filename, MAX_ARTIFACT, label)?;
         if sha256(&bytes).to_string() != pin {
             return Err(format!("{label} digest differs"));
         }
-        if !loader_graph(&bytes, role).is_some_and(|graph| role.admits(graph)) {
+        if !loader_graph(&bytes, role, target).is_some_and(|graph| role.admits(graph)) {
             return Err(format!("{label} loader closure differs"));
         }
         Ok(())
@@ -365,19 +381,23 @@ mod darwin {
         approval: Approval,
     }
 
-    fn check_bundle(root: &Path, selected_lock: Option<Digest>) -> Result<CheckedBundle, String> {
+    fn check_bundle(
+        root: &Path,
+        selected_lock: Option<Digest>,
+        target: Target,
+    ) -> Result<CheckedBundle, String> {
         let directory = Directory::open(root).ok_or("bundle directory unreadable")?;
         let native = read_file(
             &directory,
-            NATIVE_LOCK,
+            native_lock_name(target),
             MAX_NATIVE_LOCK,
             "native dependency lock",
         )?;
         let (package_pin, engine_pin) =
-            read_pins(&native).ok_or("native dependency lock malformed or unsupported")?;
+            read_pins(&native, target).ok_or("native dependency lock malformed or unsupported")?;
         let package = read_file(
             &directory,
-            PACKAGE_LOCK,
+            target.lock_name(false),
             MAX_ARTIFACT,
             "ordinary package lock",
         )?;
@@ -394,6 +414,7 @@ mod darwin {
             "Rustls TLS engine",
             engine_pin,
             Role::Engine,
+            target,
         )?;
         Ok(CheckedBundle {
             directory,
@@ -404,18 +425,26 @@ mod darwin {
         })
     }
 
-    pub(crate) fn approve_build(directory: &Path, lock: Digest) -> Result<Approval, String> {
-        Ok(check_bundle(directory, Some(lock))?.approval)
+    pub(crate) fn approve_build(
+        directory: &Path,
+        lock: Digest,
+        target: Target,
+    ) -> Result<Approval, String> {
+        Ok(check_bundle(directory, Some(lock), target)?.approval)
     }
 
-    pub(crate) fn check_build_image(approval: &Approval, image: &[u8]) -> Result<(), String> {
+    pub(crate) fn check_build_image(
+        approval: &Approval,
+        image: &[u8],
+        target: Target,
+    ) -> Result<(), String> {
         let role = Role::EngineExecutable;
         if image.len() > MAX_ARTIFACT
-            || !loader_graph(image, role).is_some_and(|graph| role.admits(graph))
+            || !loader_graph(image, role, target).is_some_and(|graph| role.admits(graph))
         {
             return Err("stock native build image loader closure differs".into());
         }
-        check_native_binding(image, approval, true)?;
+        check_native_binding(image, approval, true, target)?;
         Ok(())
     }
 
@@ -423,7 +452,29 @@ mod darwin {
         image: &[u8],
         approval: &Approval,
         require: bool,
+        target: Target,
     ) -> Result<Option<Digest>, String> {
+        if target == Target::DarwinAmd64 {
+            let bound = crate::macho_amd64::Bound::read(image)?;
+            let Some(digest) = bound.native_lock else {
+                return if require {
+                    Err("executable has no embedded native lock identity".into())
+                } else {
+                    Ok(None)
+                };
+            };
+            if digest != approval.lock_identity() {
+                return Err(
+                    "executable native lock identity differs from the staged native lock".into(),
+                );
+            }
+            if !bound.managed_import {
+                return Err(
+                    "embedded native lock identity requires a managed native import".into(),
+                );
+            }
+            return Ok(Some(digest));
+        }
         let embedded = linked::native_lock_binding(image)?;
         let Some(digest) = embedded else {
             return if require {
@@ -449,7 +500,7 @@ mod darwin {
         Ok(Some(digest))
     }
 
-    pub(crate) fn read_candidate(stage: &Path) -> Result<Vec<u8>, String> {
+    pub(crate) fn read_candidate(stage: &Path, target: Target) -> Result<Vec<u8>, String> {
         let directory = Directory::open(stage).ok_or("native candidate directory unreadable")?;
         let mut image = read_file(
             &directory,
@@ -458,20 +509,32 @@ mod darwin {
             "self-hosted native candidate",
         )?;
         const TAG: &[u8; 8] = b"TRUSSC2N";
-        const ARM64_MACH_O: &[u8; 8] = b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01";
+        let header_bytes: &[u8; 8] = match target {
+            Target::DarwinAmd64 => b"\xcf\xfa\xed\xfe\x07\x00\x00\x01",
+            _ => b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01",
+        };
         let header = image
             .get_mut(..TAG.len())
             .ok_or("self-hosted native candidate has an invalid header")?;
         if header != TAG {
             return Err("self-hosted native candidate has an invalid header".into());
         }
-        header.copy_from_slice(ARM64_MACH_O);
+        header.copy_from_slice(header_bytes);
         Ok(image)
     }
 
     pub(crate) fn execute(args: &[OsString]) -> Result<ExitCode, String> {
-        let usage = "usage: truss verify-native [--bound] [--package PACKAGE] BUNDLE_DIRECTORY [IMAGE_NAME]";
+        let usage = "usage: truss verify-native [--target TARGET] [--bound] [--package PACKAGE] BUNDLE_DIRECTORY [IMAGE_NAME]";
         let (mut package, mut bound, mut args) = (None, false, args);
+        let mut target = Target::DarwinArm64;
+        if let [flag, name, tail @ ..] = args
+            && flag == "--target"
+        {
+            target = Target::parse(name)
+                .filter(|target| matches!(target, Target::DarwinArm64 | Target::DarwinAmd64))
+                .ok_or("verify-native requires a macOS target")?;
+            args = tail;
+        }
         loop {
             match args {
                 [flag, tail @ ..] if flag == "--bound" && !bound => {
@@ -495,23 +558,23 @@ mod darwin {
             _ => return Err(usage.into()),
         };
         let selected_lock = if let Some(package) = package {
-            let inputs = Inputs::resolve_with_overrides(package, &[], Target::DarwinArm64)?;
+            let inputs = Inputs::resolve_with_overrides(package, &[], target)?;
             inputs.check_saved_workspace_lock()?;
             Some(sha256(inputs.lock.as_bytes()))
         } else {
             None
         };
-        let bundle = check_bundle(Path::new(directory), selected_lock)?;
+        let bundle = check_bundle(Path::new(directory), selected_lock, target)?;
         let embedded = if let Some(image) = image {
             let bytes = bundle
                 .directory
                 .read(&image, MAX_ARTIFACT)
                 .ok_or("executable missing or unreadable")?;
             let role = Role::EngineExecutable;
-            if !loader_graph(&bytes, role).is_some_and(|graph| role.admits(graph)) {
+            if !loader_graph(&bytes, role, target).is_some_and(|graph| role.admits(graph)) {
                 return Err("executable loader closure differs".into());
             }
-            check_native_binding(&bytes, &bundle.approval, bound)?
+            check_native_binding(&bytes, &bundle.approval, bound, target)?
         } else {
             None
         };
@@ -525,28 +588,28 @@ mod darwin {
     }
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 pub(crate) use darwin::{
     Directory, MAX_ARTIFACT, MAX_NATIVE_LOCK, approve_build, check_build_image, direct_name,
     execute, read_candidate,
 };
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn execute(_: &[std::ffi::OsString]) -> Result<std::process::ExitCode, String> {
-    Err("native dependency verification requires ARM64 Darwin".into())
+    Err("native dependency verification requires macOS".into())
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-pub(crate) fn approve_build(_: &Path, _: Digest) -> Result<Approval, String> {
-    Err("native dependency build approval requires ARM64 Darwin".into())
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn approve_build(_: &Path, _: Digest, _: Target) -> Result<Approval, String> {
+    Err("native dependency build approval requires macOS".into())
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-pub(crate) fn check_build_image(_: &Approval, _: &[u8]) -> Result<(), String> {
-    Err("native dependency build approval requires ARM64 Darwin".into())
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn check_build_image(_: &Approval, _: &[u8], _: Target) -> Result<(), String> {
+    Err("native dependency build approval requires macOS".into())
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-pub(crate) fn read_candidate(_: &Path) -> Result<Vec<u8>, String> {
-    Err("native dependency build approval requires ARM64 Darwin".into())
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_candidate(_: &Path, _: Target) -> Result<Vec<u8>, String> {
+    Err("native dependency build approval requires macOS".into())
 }

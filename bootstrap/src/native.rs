@@ -134,10 +134,17 @@ pub(crate) fn link_darwin_amd64(
     destination: &Path,
 ) -> Result<Executable, String> {
     let object = darwin_amd64_object(program, lock_id, source_id)?;
+    if crate::macho_amd64::managed_import(&object.code)? {
+        return Err("Rustls native import requires truss build-native".into());
+    }
+    stage_executable(&darwin_amd64_image(&object)?, destination)
+}
+
+fn darwin_amd64_image(object: &DarwinAmd64) -> Result<Vec<u8>, String> {
     let image = crate::macho_amd64::link(&object.code, &object.evidence, &object.symbols)?.image;
     crate::macho_amd64::verify(&image, &object.code, &object.evidence, &object.symbols)
         .map_err(|error| format!("native link verification failed: {error}"))?;
-    stage_executable(&image, destination)
+    Ok(image)
 }
 
 pub(crate) fn verify_darwin_amd64(
@@ -146,8 +153,15 @@ pub(crate) fn verify_darwin_amd64(
     lock: Digest,
     source: Digest,
 ) -> Result<String, String> {
-    let object = darwin_amd64_object(program, lock, source)?;
+    let mut object = darwin_amd64_object(program, lock, source)?;
     let image = artifact::read_bytes(path)?;
+    // A managed image carries its approved native lock after the evidence.
+    if let Some(native_lock) = crate::macho_amd64::Bound::read(&image)?.native_lock {
+        if !crate::macho_amd64::managed_import(&object.code)? {
+            return Err("unexpected native lock identity on an ordinary image".into());
+        }
+        native_evidence::append(&mut object.evidence, native_lock);
+    }
     crate::macho_amd64::verify(&image, &object.code, &object.evidence, &object.symbols)?;
     Ok(format!(
         "verified complete amd64 Mach-O image\ntarget {}\npackage-lock-sha256 {lock}\nsource-sha256 {source}\nimage-sha256 {}\npremise the Darwin loader binds each host symbol to its documented operation",
@@ -489,7 +503,19 @@ pub(crate) fn link_approved(
     source_id: Digest,
     destination: &Path,
     approval: &native_dependencies::Approval,
+    target: Target,
 ) -> Result<(Executable, Digest), String> {
+    if target == Target::DarwinAmd64 {
+        let mut object = darwin_amd64_object(program, lock_id, source_id)?;
+        if !crate::macho_amd64::managed_import(&object.code)? {
+            return Err("native build has no Rustls native imports".into());
+        }
+        native_evidence::append(&mut object.evidence, approval.lock_identity());
+        let image = darwin_amd64_image(&object)?;
+        native_dependencies::check_build_image(approval, &image, target)?;
+        let digest = sha256(&image);
+        return Ok((stage_executable(&image, destination)?, digest));
+    }
     let mut compiled = compile_image(program, lock_id, source_id, false, Target::DarwinArm64)?;
     native_evidence::append(&mut compiled.evidence, approval.lock_identity());
     let image = checked_macho_image(
@@ -509,7 +535,11 @@ pub(crate) fn link_self_hosted(
     loaded: &Loaded,
     destination: &Path,
     approval: &native_dependencies::Approval,
+    target: Target,
 ) -> Result<(Executable, Digest), String> {
+    if target == Target::DarwinAmd64 {
+        return link_self_hosted_darwin_amd64(compiler, package, program, loaded, destination, approval);
+    }
     let stage = Stage::near(destination)?;
     let status = process::Command::new(compiler)
         .env_clear()
@@ -524,15 +554,58 @@ pub(crate) fn link_self_hosted(
             "self-hosted native candidate build exited with {status}"
         ));
     }
-    let image = native_dependencies::read_candidate(stage.path())?;
+    let image = native_dependencies::read_candidate(stage.path(), target)?;
     let image = linked::bind_native_lock(&image, approval.lock_identity())?;
-    native_dependencies::check_build_image(approval, &image)?;
+    native_dependencies::check_build_image(approval, &image, target)?;
     native_host::verify_bytes(&image, program, loaded.lock_id, loaded.source_id)
         .map_err(|error| format!("self-hosted native candidate verification failed: {error}"))?;
     let directory = destination
         .parent()
         .ok_or("expected a native bundle directory")?;
-    if native_dependencies::approve_build(directory, loaded.lock_id)? != *approval {
+    if native_dependencies::approve_build(directory, loaded.lock_id, target)? != *approval {
+        return Err("native dependency approval changed during self-hosted compilation".into());
+    }
+    let path = stage.path().join("program");
+    write_executable(&path, &image).map_err(|error| io_error(&path, error))?;
+    Ok((Executable { stage, path }, sha256(&image)))
+}
+
+// The self-hosted compiler emits an inert candidate. Bind the approved native
+// lock into its evidence, relink, and accept the result only when it is the
+// image that this bootstrap would bind for the same candidate.
+fn link_self_hosted_darwin_amd64(
+    compiler: &Path,
+    package: &Path,
+    program: &Program,
+    loaded: &Loaded,
+    destination: &Path,
+    approval: &native_dependencies::Approval,
+) -> Result<(Executable, Digest), String> {
+    let target = Target::DarwinAmd64;
+    let _ = program;
+    let stage = Stage::near(destination)?;
+    let status = process::Command::new(compiler)
+        .env_clear()
+        .env("PATH", "/nonexistent")
+        .arg("darwin-amd64-native-candidate")
+        .arg(package)
+        .arg(stage.path().join("candidate"))
+        .status()
+        .map_err(|error| io_error(compiler, error))?;
+    if !status.success() {
+        return Err(format!(
+            "self-hosted native candidate build exited with {status}"
+        ));
+    }
+    let candidate = native_dependencies::read_candidate(stage.path(), target)?;
+    let image = crate::macho_amd64::bind_native_lock(&candidate, approval.lock_identity())?;
+    native_dependencies::check_build_image(approval, &image, target)?;
+    crate::macho_amd64::check_self_hosted(&image, loaded.lock_id, loaded.source_id)
+        .map_err(|error| format!("self-hosted native candidate verification failed: {error}"))?;
+    let directory = destination
+        .parent()
+        .ok_or("expected a native bundle directory")?;
+    if native_dependencies::approve_build(directory, loaded.lock_id, target)? != *approval {
         return Err("native dependency approval changed during self-hosted compilation".into());
     }
     let path = stage.path().join("program");
@@ -926,7 +999,7 @@ fn checked_macho_image(
     linked::verify(&image, code, evidence)
         .map_err(|error| format!("native link verification failed: {error}"))?;
     if let Some(approval) = approval {
-        native_dependencies::check_build_image(approval, &image)?;
+        native_dependencies::check_build_image(approval, &image, Target::DarwinArm64)?;
     }
     Ok(image)
 }

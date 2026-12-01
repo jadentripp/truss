@@ -301,7 +301,15 @@ fn compile_native_bundle(action: Action, args: &[OsString]) -> Result<ExitCode, 
                 _ => return Err("native profile is unavailable for the requested Linux target".into()),
             }
         }
-        _ => (Target::LinuxArm64, args),
+        // A macOS bundle names its target unless it is the default.
+        [flag, target, args @ ..] if !linux && flag == "--target" => (
+            Target::parse(target)
+                .filter(|target| matches!(target, Target::DarwinArm64 | Target::DarwinAmd64))
+                .ok_or("native bundle requires a macOS target")?,
+            args,
+        ),
+        _ if linux => (Target::LinuxArm64, args),
+        _ => (Target::DarwinArm64, args),
     };
     let (replay_only, args) = match args {
         [flag, remaining @ ..] if linux && flag == "--replay-only" => (true, remaining),
@@ -335,7 +343,7 @@ fn compile_native_bundle(action: Action, args: &[OsString]) -> Result<ExitCode, 
         return Err("native output would replace a reserved Linux bundle file".into());
     }
     let mut options = Vec::new();
-    if linux {
+    if linux || target != Target::DarwinArm64 {
         options.extend([
             OsString::from("--target"),
             OsString::from(target.name()),
@@ -748,7 +756,7 @@ fn compile_loaded_package(
         let directory = destination
             .parent()
             .ok_or("expected a native bundle output file")?;
-        let approval = native_dependencies::approve_build(directory, loaded.lock_id)?;
+        let approval = native_dependencies::approve_build(directory, loaded.lock_id, inputs.target)?;
         let (executable, image) = match stage {
             NativeBuild::Bootstrap => native::link_approved(
                 &program,
@@ -756,6 +764,7 @@ fn compile_loaded_package(
                 loaded.source_id,
                 &destination,
                 &approval,
+                inputs.target,
             )?,
             NativeBuild::SelfHosted(compiler) => native::link_self_hosted(
                 &compiler,
@@ -764,6 +773,7 @@ fn compile_loaded_package(
                 loaded,
                 &destination,
                 &approval,
+                inputs.target,
             )?,
             NativeBuild::LinuxSqlite(_) | NativeBuild::LinuxTls => {
                 return Err("unexpected Linux native link mode".into());

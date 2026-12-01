@@ -191,6 +191,243 @@ pub(crate) fn link(
     })
 }
 
+/// The parts of a linked x86-64 image that identify what it binds: its text,
+/// evidence, local symbols, and loader symbols in import table order.
+pub(crate) struct Bound<'a> {
+    text: &'a [u8],
+    evidence: &'a [u8],
+    locals: Vec<LocalSymbol>,
+    imports: Vec<&'a str>,
+    /// The approved native lock identity at the end of the evidence.
+    pub(crate) native_lock: Option<truss::digest::Digest>,
+    /// Whether the image imports the managed TLS engine.
+    pub(crate) managed_import: bool,
+}
+
+impl<'a> Bound<'a> {
+    pub(crate) fn read(image: &'a [u8]) -> Result<Self, String> {
+        let invalid = || String::from("invalid x86-64 Mach-O executable");
+        let word = |at: usize| {
+            image
+                .get(at..at + 4)
+                .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()) as usize)
+                .ok_or_else(invalid)
+        };
+        let long = |at: usize| {
+            image
+                .get(at..at + 8)
+                .map(|bytes| u64::from_le_bytes(bytes.try_into().unwrap()))
+                .ok_or_else(invalid)
+        };
+        if image.get(..8) != Some(&[0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1]) {
+            return Err(invalid());
+        }
+        let section = |header: usize| -> Result<&'a [u8], String> {
+            let (size, offset) = (long(header + 40)? as usize, word(header + 48)?);
+            image.get(offset..offset + size).ok_or_else(invalid)
+        };
+        let (mut text, mut evidence) = (None, None);
+        let (mut locals, mut imports) = (Vec::new(), Vec::new());
+        let mut at = 32;
+        for _ in 0..word(16)? {
+            let (command, size) = (word(at)?, word(at + 4)?);
+            if size < 8 || image.len() < at + size {
+                return Err(invalid());
+            }
+            if command == 0x19 {
+                for index in 0..word(at + 64)? {
+                    let header = at + 72 + 80 * index;
+                    match image.get(header..header + 16).ok_or_else(invalid)? {
+                        b"__text\0\0\0\0\0\0\0\0\0\0" => {
+                            if word(header + 48)? != macho_exec::CODE_OFFSET {
+                                return Err(invalid());
+                            }
+                            text = Some(section(header)?);
+                        }
+                        b"__trussproof\0\0\0\0" => evidence = Some(section(header)?),
+                        _ => (),
+                    }
+                }
+            } else if command == 0x2 {
+                let (symbols, count, strings) = (word(at + 8)?, word(at + 12)?, word(at + 16)?);
+                for index in 0..count {
+                    let entry = symbols + 16 * index;
+                    let tail = image.get(strings + word(entry)?..).ok_or_else(invalid)?;
+                    let end = tail.iter().position(|&byte| byte == 0).ok_or_else(invalid)?;
+                    let name = std::str::from_utf8(&tail[..end]).map_err(|_| invalid())?;
+                    match image.get(entry + 4) {
+                        Some(1) => imports.push(name),
+                        Some(0x0e) => {
+                            let base = 0x1_0000_0000 + macho_exec::CODE_OFFSET as u64;
+                            let offset = long(entry + 8)?.checked_sub(base).ok_or_else(invalid)?;
+                            locals.push(LocalSymbol {
+                                name: name.to_owned(),
+                                offset: u32::try_from(offset).map_err(|_| invalid())?,
+                            });
+                        }
+                        _ => (),
+                    }
+                }
+            }
+            at += size;
+        }
+        let evidence = evidence.ok_or("linked executable lacks __trussproof")?;
+        Ok(Self {
+            text: text.ok_or("linked executable lacks __text")?,
+            evidence,
+            locals,
+            managed_import: imports
+                .iter()
+                .any(|symbol| library(symbol) == Library::LibTlsEngine),
+            imports,
+            native_lock: crate::native_evidence::split(evidence).1,
+        })
+    }
+
+    // Relink the same text, symbols, and imports around new evidence. The
+    // stubs follow the text, so every bound branch keeps its displacement.
+    fn relink(&self, evidence: &[u8]) -> Result<Vec<u8>, String> {
+        if !self.imports.is_sorted() {
+            return Err("x86-64 Mach-O imports are not in symbol order".into());
+        }
+        let imports: Vec<_> = self
+            .imports
+            .iter()
+            .map(|&symbol| MachoImport { symbol, library: library(symbol) })
+            .collect();
+        let identity = Import::DyldGetImageHeader.symbol().unwrap();
+        macho_exec::link_machine(
+            &macho_exec::AMD64,
+            self.text,
+            0,
+            evidence,
+            &self.locals,
+            &imports,
+            self.imports.contains(&identity),
+            |_, _, _| Ok(()),
+        )
+    }
+}
+
+/// Bind the approved native lock into a self-hosted candidate's evidence.
+pub(crate) fn bind_native_lock(
+    candidate: &[u8],
+    lock: truss::digest::Digest,
+) -> Result<Vec<u8>, String> {
+    let bound = Bound::read(candidate)?;
+    if !bound.managed_import {
+        return Err("native candidate has no managed native imports".into());
+    }
+    if bound.native_lock.is_some() {
+        return Err("native candidate already has an embedded native lock identity".into());
+    }
+    // The candidate must be exactly what this linker writes for its parts.
+    if bound.relink(bound.evidence)? != candidate {
+        return Err("native candidate is not a canonical x86-64 Mach-O image".into());
+    }
+    let mut evidence = bound.evidence.to_vec();
+    crate::native_evidence::append(&mut evidence, lock);
+    bound.relink(&evidence)
+}
+
+/// Check a sealed self-hosted image against the package identities and the
+/// audited adapters. Its evidence names the lock, the sources, and the
+/// function ranges. Everything after the last function must be a sequence of
+/// audited adapters whose branches reach the stubs of the symbols they name.
+pub(crate) fn check_self_hosted(
+    image: &[u8],
+    lock: truss::digest::Digest,
+    source: truss::digest::Digest,
+) -> Result<(), String> {
+    let bound = Bound::read(image)?;
+    let (evidence, _) = crate::native_evidence::split(bound.evidence);
+    let malformed = || String::from("malformed self-hosted evidence");
+    let word = |at: usize| {
+        evidence
+            .get(at..at + 4)
+            .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()) as usize)
+            .ok_or_else(malformed)
+    };
+    if evidence.get(..8) != Some(b"TRUSSE\0\x01") {
+        return Err(malformed());
+    }
+    let mut functions_end = None;
+    let mut at = 12;
+    for _ in 0..word(8)? {
+        let (tag, size) = (word(at)?, word(at + 4)?);
+        let payload = evidence.get(at + 8..at + 8 + size).ok_or_else(malformed)?;
+        if tag == 2 {
+            if payload.get(..32) != Some(lock.as_bytes()) || payload.get(32..64) != Some(source.as_bytes()) {
+                return Err("self-hosted image names another package lock or source".into());
+            }
+            let count = word(at + 72)?;
+            let mut end = ENTRY.len();
+            for index in 0..count {
+                let (start, extent) = (word(at + 76 + 8 * index)?, word(at + 80 + 8 * index)?);
+                if start != end || extent == 0 {
+                    return Err("self-hosted function ranges are not contiguous".into());
+                }
+                end = start + extent;
+            }
+            functions_end = Some(end);
+        }
+        at += 8 + size;
+    }
+    let mut at = functions_end.ok_or("self-hosted image lacks its package evidence")?;
+    if bound.text.get(..ENTRY_CALL + 1) != Some(&ENTRY[..ENTRY_CALL + 1])
+        || bound.text.get(ENTRY_CALL + 5..ENTRY.len()) != Some(&ENTRY[ENTRY_CALL + 5..])
+    {
+        return Err("changed amd64 entry adapter".into());
+    }
+    let stubs = bound.text.len();
+    let stub = |symbol: &str| {
+        bound
+            .imports
+            .iter()
+            .position(|&bound| bound == symbol)
+            .map(|index| stubs + index * macho_exec::AMD64_STUB_SIZE)
+    };
+    while at < bound.text.len() {
+        // Adapters that differ only in the symbol they reach share a digest,
+        // so the bindings select among them.
+        let mut audited = false;
+        let adapter = darwin_amd64::all().iter().find(|adapter| {
+            let Some(bytes) = bound.text.get(at..at + adapter.code.len()) else { return false };
+            let mut bytes = bytes.to_vec();
+            for &(offset, _) in adapter.calls {
+                bytes[offset as usize..offset as usize + 4].fill(0);
+            }
+            if truss::digest::sha256(&bytes).as_bytes() != &adapter.digest {
+                return false;
+            }
+            audited = true;
+            adapter.calls.iter().all(|&(offset, symbol)| {
+                let field = at + offset as usize;
+                stub(symbol).is_some_and(|target| {
+                    bound.text[field..field + 4]
+                        == ((target as i64 - (field + 4) as i64) as i32).to_le_bytes()
+                })
+            })
+        });
+        let Some(adapter) = adapter else {
+            return Err(if audited {
+                "changed amd64 adapter binding".into()
+            } else {
+                "self-hosted image carries host code outside the audited adapters".into()
+            });
+        };
+        at += adapter.code.len();
+    }
+    Ok(())
+}
+
+/// Whether the checked object calls the managed TLS engine.
+pub(crate) fn managed_import(code: &Object) -> Result<bool, String> {
+    Ok(host_symbols(code)?
+        .iter()
+        .any(|symbol| library(symbol) == Library::LibTlsEngine))
+}
+
 /// Check a linked image against the checked object, independently of the
 /// writer: the entry adapter, the program text, each call destination, each
 /// reached adapter by its audited digest and loader bindings, the import
