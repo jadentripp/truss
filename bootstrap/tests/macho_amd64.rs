@@ -880,12 +880,7 @@ fn amd64_macos_self_hosted_host_sites_match_their_operations_and_adapters() {
         &["--mutex"],
         "mutex verification requires linked construction and update sites",
     );
-    reject_scope(
-        &package,
-        &image,
-        &["--function", "pipeline", "--probe-package", "."],
-        "x86_64-apple-darwin verification admits the default, --function, --heap, --host, and --mutex scopes",
-    );
+
 }
 
 #[test]
@@ -1026,4 +1021,72 @@ fn self_hosted_file(fixture: &Fixture, image: &[u8]) -> PathBuf {
     // A changed image needs a fresh ad hoc signature to run.
     success(Command::new("codesign").args(["-f", "-s", "-"]).arg(&path));
     path
+}
+
+#[test]
+fn amd64_macos_self_hosted_probe_transfers_to_identical_relocated_bodies() {
+    let fixture = Fixture::new();
+    let (probe, probe_image) = self_hosted_image(&fixture, "closed-heap");
+    let probe_path = probe.join("probe.macho");
+    fs::write(&probe_path, &probe_image).unwrap();
+
+    // The target passes another value through the same linked function.
+    let package = fixture.0.join("probe-target");
+    fs::create_dir(&package).unwrap();
+    let source = fs::read_to_string(probe.join("main.truss")).unwrap();
+    let changed = source.replacen("roundtrip(41, 19, initial)", "roundtrip(43, 19, initial)", 1);
+    assert_ne!(changed, source);
+    fs::write(package.join("main.truss"), changed).unwrap();
+    fs::write(package.join("package.truss"), "package \"probe-target\" {}").unwrap();
+    success(truss("lock", &package).arg("--offline"));
+    let image = self_hosted_build(&fixture, &package, "probe-target");
+    assert_ne!(image, probe_image);
+
+    let scope = [
+        "--function",
+        "roundtrip",
+        "--probe-package",
+        probe.to_str().unwrap(),
+        "--probe-image",
+        probe_path.to_str().unwrap(),
+    ];
+    let result = verify_scope(&package, &image, &scope);
+    let report = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    for line in [
+        "scope exact relocated instructions for the selected function and its complete reachable Truss callee set",
+        "probe verified 4 closed linked heap scenarios",
+    ] {
+        assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
+    }
+    let validated = report
+        .lines()
+        .find_map(|line| line.strip_prefix("validated function roundtrip at __text+"))
+        .unwrap();
+    let (start, end) = validated.split_once("..").unwrap();
+    let offset = |text: &str| usize::from_str_radix(text.trim_start_matches("0x"), 16).unwrap();
+    let body = TEXT + offset(start)..TEXT + offset(end);
+
+    // A changed instruction no longer matches the body that the probe ran.
+    let store = body
+        .clone()
+        .find(|&at| image[at..at + 3] == [0x44, 0x88, 0x04]) // mov [base + index], r8b
+        .expect("roundtrip stores its value");
+    let mut changed = image.clone();
+    changed[store + 3] ^= 0x40;
+    reject_scope(
+        &package,
+        &changed,
+        &scope,
+        "linked body differs from closed probe for roundtrip",
+    );
+    // A function that reaches a host adapter is outside a closed call graph.
+    let mut hosted = scope;
+    hosted[1] = "finish";
+    reject_scope(
+        &package,
+        &image,
+        &hosted,
+        "linked probe requires a closed Truss call graph for finish",
+    );
 }

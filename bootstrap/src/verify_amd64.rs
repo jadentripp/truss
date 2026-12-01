@@ -9,6 +9,8 @@
 
 #[path = "verify_amd64_host.rs"]
 pub(crate) mod host;
+#[path = "verify_amd64_probe.rs"]
+mod probe;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -331,6 +333,22 @@ pub(crate) fn verify_heap_bytes(
     lock: Digest,
     source: Digest,
 ) -> Result<String, String> {
+    Ok(check_heap_bytes(bytes, program, lock, source)?.report)
+}
+
+pub(crate) struct CheckedHeap<'a> {
+    pub(crate) image: SelfHosted<'a>,
+    pub(crate) bound: Bound,
+    pub(crate) executed: BTreeSet<usize>,
+    pub(crate) report: String,
+}
+
+pub(crate) fn check_heap_bytes<'a>(
+    bytes: &'a [u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<CheckedHeap<'a>, String> {
     let image = macho_amd64::self_hosted(bytes, lock, source)?;
     let bound = bind_scoped(&image, program)?;
     let mut imports = BTreeSet::new();
@@ -398,7 +416,12 @@ pub(crate) fn verify_heap_bytes(
         sha256(bytes),
     )
     .unwrap();
-    Ok(report)
+    Ok(CheckedHeap {
+        image,
+        bound,
+        executed: execution.functions,
+        report,
+    })
 }
 
 /// Validate the linked body of one function for every valid call. A scalar
@@ -526,10 +549,12 @@ fn memory_claim(
 }
 
 /// The part of a self-hosted image that a verification covers.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub(crate) enum Scope<'a> {
-    /// The linked body of one scalar function.
+    /// The linked body of one function.
     Function(&'a str),
+    /// One function and its callees, matched to a checked closed heap probe.
+    Probe(&'a str, &'a crate::linked_probe::Probe),
     /// The closed, import-free execution of `main`.
     Closed,
     /// Each mapping scenario of `main`.
@@ -549,6 +574,7 @@ pub(crate) fn verify(
 ) -> Result<String, String> {
     match scope {
         Scope::Function(name) => verify_function_bytes(bytes, program, lock, source, name),
+        Scope::Probe(name, probe) => probe::verify_bytes(bytes, program, lock, source, name, probe),
         Scope::Closed => verify_program_bytes(bytes, program, lock, source),
         Scope::Heap => verify_heap_bytes(bytes, program, lock, source),
         Scope::Host => host::verify_bytes(bytes, program, lock, source, false),

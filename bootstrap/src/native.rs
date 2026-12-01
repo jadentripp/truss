@@ -162,7 +162,7 @@ pub(crate) fn verify_darwin_amd64(
     if crate::macho_amd64::Bound::read(&image).is_ok_and(|bound| bound.self_hosted()) {
         return crate::verify_image::amd64::verify(&image, program, lock, source, scope);
     }
-    if scope != crate::verify_image::amd64::Scope::Closed {
+    if !matches!(scope, crate::verify_image::amd64::Scope::Closed) {
         return Err("scoped amd64 verification requires a self-hosted image".into());
     }
     let object = darwin_amd64_checked(&image, program, lock, source)?;

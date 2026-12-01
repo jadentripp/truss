@@ -679,7 +679,9 @@ fn compile_loaded_package(
             }
             report
         } else if inputs.target == Target::DarwinAmd64 {
-            let scope = if let Some(name) = &options.function {
+            let scope = if let Some((name, probe)) = options.function.as_ref().zip(options.probe.as_ref()) {
+                verify_image::amd64::Scope::Probe(name, probe)
+            } else if let Some(name) = &options.function {
                 verify_image::amd64::Scope::Function(name)
             } else if options.heap {
                 verify_image::amd64::Scope::Heap
@@ -1306,18 +1308,19 @@ impl Options {
         } else if action == Action::Verify && replay_only {
             return Err("verify --replay-only requires --compiler and a Linux target".into());
         }
-        // A self-hosted x86-64 macOS image also has heap and host scopes.
+        // The scoped modes apply to self-hosted Mach-O images.
         if target != Target::DarwinArm64
             && action == Action::Verify
-            && ((host || heap || mutex || function.is_some()) && target != Target::DarwinAmd64
+            && target != Target::DarwinAmd64
+            && (host
+                || heap
+                || mutex
+                || function.is_some()
                 || probe_package.is_some()
                 || probe_image.is_some())
         {
             return Err(match target {
                 Target::LinuxArm64 => "Linux verification requires the complete import-free image",
-                Target::DarwinAmd64 => {
-                    "x86_64-apple-darwin verification admits the default, --function, --heap, --host, and --mutex scopes"
-                }
                 _ => "amd64 verification requires the complete ELF image",
             }.into());
         }

@@ -47,7 +47,9 @@ A self-hosted image carries the same `TRUSSE\0\x01` records as an ARM64 image, a
 
 - **Mutex transactions.** `--mutex` adds the linked predicate and update of each mutex site, under the same premises as ARM64.
 
-The probe mode applies to ARM64 Mach-O. `truss-bootstrap symbolize` accepts both bootstrap and self-hosted x86-64 images.
+- **Closed probe.** `--function NAME --probe-package PROBE --probe-image IMAGE` matches the function and its reachable Truss callees to bodies that a checked closed heap probe executed, after normalizing call displacements. [Probe checker](../../bootstrap/src/verify_amd64_probe.rs)
+
+`truss-bootstrap symbolize` accepts both bootstrap and self-hosted x86-64 images.
 
 Scoped tasks start a thread with `pthread_create` on a one-megabyte stack and join with `pthread_join`. A mutex is an `os_unfair_lock`, as on ARM64 macOS. Channel publication relies on the architecture's memory ordering rules, with the same ring as the Linux thunks. [Adapters](../../verification/darwin-amd64/amd64.S) · [Regressions](../../bootstrap/tests/macho_amd64.rs)
 
