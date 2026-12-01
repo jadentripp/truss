@@ -38,6 +38,7 @@ Use the same target for `lock`, the proof commands, and a replay-only build. For
 | Target | Runtime qualification | Executable verification |
 | --- | --- | --- |
 | `aarch64-apple-darwin` | Native ARM64 macOS builds and runs. | Scoped Mach-O checks, including supported self-hosted images. |
+| `x86_64-apple-darwin` | Native x86-64 macOS installation, compiler self-hosting, and application execution. | Bootstrap Mach-O checks of the complete image and its host adapters. The scoped function, host, heap, and mutex checks apply to ARM64. |
 | `aarch64-unknown-linux-gnu` | Native-architecture Linux installation and execution tested in a Debian 12 ARM64 container. | Bootstrap static ELF checks, self-hosted image reproduction, and managed native profiles. |
 | `x86_64-unknown-linux-gnu` | Compiler self-hosting and application execution tested with x86-64 translation on ARM64. Physical x86-64 qualification is open. | Bootstrap static ELF checks, self-hosted image reproduction, and managed native profiles. |
 
@@ -246,6 +247,15 @@ Use one scope option per command. The report identifies the exact image, sources
 
 For a host call, the verifier follows the Mach-O stub to the GOT and requires its symbol and dylib install name to agree in the indirect symbol table and chained fixup. Images retain libSystem as the first dylib. Managed TLS images load `@loader_path/libtruss-tls-engine.dylib` and report separate `darwin.libtruss-tls-engine` assumptions for the three engine operations. The loaded libraries supply the host operations under those assumptions.
 
+### x86-64 macOS
+
+Pass the target and an image produced by `truss-bootstrap build`. The verifier regenerates the bootstrap's code from the pinned sources and checks the complete Mach-O image: the entry adapter, the program text, each call destination, each reached host adapter against its audited digest, the import stubs, and the evidence. The loaded libraries supply the host operations under the reported premise. [Mach-O scope](../compiler/native-verification.md#x86-64-macos-mach-o-verification)
+
+```sh
+truss-bootstrap build --target x86_64-apple-darwin --offline --locked "$package" -o "$image"
+truss-bootstrap verify --target x86_64-apple-darwin "$package" --image "$image"
+```
+
 ### GNU/Linux
 
 For a static ELF, pass the target and an image produced by `truss-bootstrap build`. The verifier regenerates the bootstrap's code from the pinned sources and checks the complete ELF image and its syscall thunks. This check depends on the bootstrap's lowering and the reported kernel premises. [Static ELF scope](../compiler/native-verification.md#linux-elf-verification)
@@ -301,7 +311,7 @@ equalities. Use `check --replay-only` for the full source proof cache.
 
 ## Resolve linked addresses to source
 
-On ARM64 macOS, package executables from `truss build` and `truss-bootstrap build` retain local Mach-O function symbols. Inspect them with `nm -m "$image"` or use them as breakpoint names in a debugger. The entry symbol is `_main`, and ordinary functions have names such as `_truss$increment`. The self-hosted compiler disambiguates provider functions and specializations with a build-local function number. The bootstrap includes the provider scope and the displayed type arguments of a specialization in its symbols. The symbolization and `--debug-traps` commands below apply to this target.
+On macOS, package executables from `truss build` and `truss-bootstrap build` retain local Mach-O function symbols. Inspect them with `nm -m "$image"` or use them as breakpoint names in a debugger. The entry symbol is `_main`, and ordinary functions have names such as `_truss$increment`. The self-hosted compiler disambiguates provider functions and specializations with a build-local function number. The bootstrap includes the provider scope and the displayed type arguments of a specialization in its symbols. The symbolization and `--debug-traps` commands below apply to this target.
 
 Use `truss-bootstrap symbolize` with a package executable and the source snapshot and lockfile that built it.
 

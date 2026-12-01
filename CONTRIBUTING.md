@@ -12,7 +12,7 @@ cargo build --release --locked --offline --manifest-path bootstrap/Cargo.toml \
 sh tools/install-truss.sh /path/to/new-install
 ```
 
-Put the installation’s `bin` directory on `PATH` for the commands below. The installer selects Apple Silicon macOS, ARM64 Linux, or Linux amd64 from the host. For a cross-build, select the target and use its matching lock. [Dependency pins](docs/language/07-packages-and-providers.md#resolve-dependencies-and-check-pins)
+Put the installation’s `bin` directory on `PATH` for the commands below. The installer selects Apple Silicon macOS, Intel macOS, ARM64 Linux, or Linux amd64 from the host. For a cross-build, select the target and use its matching lock. [Dependency pins](docs/language/07-packages-and-providers.md#resolve-dependencies-and-check-pins)
 
 ### Scoped Linux SQLite linking
 

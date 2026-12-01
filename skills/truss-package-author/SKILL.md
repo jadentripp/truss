@@ -21,6 +21,7 @@ Use an ordinary provider manifest when one implementation suffices. The compiler
 ```truss
 package "truss/io/files/local" {
     variant "aarch64-apple-darwin" path "macos"
+    variant "x86_64-apple-darwin" path "macos"
     variant "aarch64-unknown-linux-gnu" path "linux"
     variant "x86_64-unknown-linux-gnu" path "linux"
 }

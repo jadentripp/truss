@@ -38,7 +38,7 @@ function payload_fits(bytes: &Slice<UInt8>) -> Bool
 
 ## Select a provider across targets
 
-The `bind` declaration chooses a provider by public package ID and version. The build target chooses which variant of that release to use, if the release has variants. The same filesystem binding works on ARM64 macOS, ARM64 Linux, and Linux amd64.
+The `bind` declaration chooses a provider by public package ID and version. The build target chooses which variant of that release to use, if the release has variants. The same filesystem binding works on ARM64 and x86-64 macOS, ARM64 Linux, and Linux amd64.
 
 ```truss
 package "file-tool" {
@@ -52,12 +52,13 @@ Use an ordinary package when its source and dependencies work on every supported
 ```truss
 package "truss/io/files/local" {
     variant "aarch64-apple-darwin" path "macos"
+    variant "x86_64-apple-darwin" path "macos"
     variant "aarch64-unknown-linux-gnu" path "linux"
     variant "x86_64-unknown-linux-gnu" path "linux"
 }
 ```
 
-Each `path` names a direct child directory of the release root. List each supported target once. Several triples can select the same directory, as the two Linux targets do here. Resolution fails when a variant package has no entry for the requested target.
+Each `path` names a direct child directory of the release root. List each supported target once. Several triples can select the same directory, as the two macOS targets and the two Linux targets do here. Resolution fails when a variant package has no entry for the requested target.
 
 The private variant directory contains the implementation sources, its `package.proof`, and an ordinary `package.truss` with the same package ID as the release root. Put the variant's `requires`, `bind`, and any Git `source` declarations in that private manifest. For the implemented contract, the manifest declares `requires` without a corresponding `bind`. Declare dependencies on their public package IDs and versions. The resolver applies the same output target throughout the dependency graph. Point local path dependencies, workspace mappings, and Git source subdirectories at the public release root. [Files release manifest](../../library/io/files/local/package.truss) · [Linux variant manifest](../../library/io/files/local/linux/package.truss)
 

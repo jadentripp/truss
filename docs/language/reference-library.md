@@ -30,7 +30,7 @@ For a provider with target variants, read its release manifest to see which targ
 
 | Capability or example | Scope |
 | --- | --- |
-| `spawn`, `parallel_each`, channels, mutexes | ARM64 macOS and static ARM64 and amd64 Linux executables. [Concurrency](16-concurrency.md) |
+| `spawn`, `parallel_each`, channels, mutexes | ARM64 and x86-64 macOS and static ARM64 and amd64 Linux executables. [Concurrency](16-concurrency.md) |
 | `http-client` and Keychain TLS | The example binds the macOS TLS client and system DNS providers. For the Linux HTTPS and PostgreSQL path, use the live web database example and its managed Rustls bundle. [HTTP client manifest](../../programs/http-client/package.truss) · [Linux HTTPS example](17-http-service.md#run-the-live-https-application) |
 | Native streams, rooted ZIP extraction, configured DNS | The system providers select the same Linux implementation on ARM64 and amd64. [Native stream variants](../../library/io/stream/native/system/package.truss) · [Rooted ZIP variants](../../library/archive/zip/extract/system/package.truss) · [Configured DNS variants](../../library/network/dns/configured/client/system/package.truss) |
 | Owned SQLite and PostgreSQL pools | Both Linux architectures select the Linux pool providers. Use the matching native bundle for the database backend. [SQLite pool variants](../../library/database/sql/pool/owned/sqlite/package.truss) · [PostgreSQL pool variants](../../library/database/sql/pool/owned/postgres/package.truss) |

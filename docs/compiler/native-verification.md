@@ -34,6 +34,12 @@ On an evidence-bearing self-hosted Darwin image, `--host` checks the host and in
 
 Use `--function NAME --probe-package PROBE --probe-image IMAGE` with the target's own `--image`. The checker runs the supplied closed heap probe and matches the target function and all of its reachable Truss callees to probe bodies that executed. It compares instruction bytes after normalizing admitted relocations, ordered call sites and destinations, and ABI widths. The claim applies to calls with the probe's checked initial arguments and borrowed bytes. [Probe checker](../../bootstrap/src/linked_probe.rs)
 
+## x86-64 macOS Mach-O verification
+
+Use `truss-bootstrap build --target x86_64-apple-darwin` to emit the image, then `truss-bootstrap verify --target x86_64-apple-darwin --image IMAGE` to check it. The verifier regenerates the bootstrap's expected object from checked source. It compares the entry adapter and the program text, checks that each call reaches its checked function or adapter, and checks each reached adapter against its audited digest independently of the table that emitted it. An adapter's branches must reach the import stubs of the symbols it names. The verifier then checks the stubs, the evidence, and the remaining header, loader tables, and signature against a relink of the same inputs. The report states the loader premise. The Darwin named-function, host, mutex, heap, and probe modes apply to ARM64 Mach-O.
+
+Scoped tasks start a thread with `pthread_create` on a one-megabyte stack and join with `pthread_join`. A mutex is an `os_unfair_lock`, as on ARM64 macOS. Channel publication relies on the architecture's memory ordering rules, with the same ring as the Linux thunks. [Adapters](../../verification/darwin-amd64/amd64.S) · [Regressions](../../bootstrap/tests/macho_amd64.rs)
+
 ## Linux ELF verification
 
 Use `truss-bootstrap build --target TARGET` to emit the static ELF, then `truss-bootstrap verify --target TARGET --image IMAGE` to check it. The verifier regenerates the bootstrap's expected object from checked source and validates the complete image, including startup, calls, and emitted syscall thunks. The report names the applicable kernel premises. This scope covers the bootstrap's ELF encoding on ARM64 and amd64. The Darwin named-function, host, mutex, heap, and probe modes apply to Mach-O.
