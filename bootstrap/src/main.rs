@@ -116,17 +116,17 @@ const USAGE: &str = "Usage:
   truss prove-portable <judgment>
   truss replay-portable <judgment> <proof>
   truss symbolize [package] --image <executable> [--text-offset <offset>]
-  truss publish-provider [package] --image <executable> -o <artifact> [--heap]
-  truss prove-caller [package] -o <evidence>
-  truss check-caller [package] --caller-evidence <evidence> --caller-pin <sha256>
-  truss lock-providers [package] --artifact <release> --pin <sha256> ...
-  truss link-providers [package] --artifact <release> ...
+  truss publish-provider [package] [--target <macOS target>] --image <executable> -o <artifact> [--heap]
+  truss prove-caller [package] [--target <macOS target>] -o <evidence>
+  truss check-caller [package] [--target <macOS target>] --caller-evidence <evidence> --caller-pin <sha256>
+  truss lock-providers [package] [--target <macOS target>] --artifact <release> --pin <sha256> ...
+  truss link-providers [package] [--target <macOS target>] --artifact <release> ...
       --compiler <executable> --caller-evidence <evidence> --caller-pin <sha256> -o <path>
       [--function <name> --probe-package <package> --probe-image <executable>]
       [--stdout-control <name> | --stdout-return-frames <name>]
-  truss check-provider [package] --artifact <artifact> --pin <sha256>
+  truss check-provider [package] [--target <macOS target>] --artifact <artifact> --pin <sha256>
       --caller-evidence <evidence> --caller-pin <sha256> --image <executable>
-  truss check-linked-providers [package] --artifact <release> ... --image <executable>
+  truss check-linked-providers [package] [--target <macOS target>] --artifact <release> ... --image <executable>
       --caller-evidence <evidence> --caller-pin <sha256>
       [--function <name> --probe-package <package> --probe-image <executable>]
       [--stdout-control <name> | --stdout-return-frames <name>]

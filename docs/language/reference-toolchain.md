@@ -361,7 +361,7 @@ Use the bootstrap for these commands. [Provider artifact formats and verificatio
 | `lock-providers` | Resolve selected releases using approved artifact pins and write a consumer lock. |
 | `link-providers` | Link verified providers with a caller using the approved lock and evidence. |
 
-On ARM64 macOS, build the locked publisher with the self-hosted toolchain. Export the caller proof from the approved caller package. Use the approved `provider_pin` and `caller_pin` when the consumer links.
+On macOS, build the locked publisher with the self-hosted toolchain. On x86-64 macOS, add `--target x86_64-apple-darwin` to each bootstrap command below. Export the caller proof from the approved caller package. Use the approved `provider_pin` and `caller_pin` when the consumer links.
 
 ```sh
 truss build "$publisher" -o publisher-image
