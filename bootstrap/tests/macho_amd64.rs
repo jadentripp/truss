@@ -47,7 +47,7 @@ impl Fixture {
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
             "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" | "scalar-calls"
-            | "cyclic-probe" | "byte-fold" | "packed-heap" | "rotates" => {
+            | "cyclic-probe" | "byte-fold" | "packed-heap" | "rotates" | "register-leaves" => {
                 fixtures.join("darwin-amd64").join(name)
             }
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
@@ -1742,4 +1742,36 @@ fn amd64_macos_self_hosted_rotates_inline_their_literal_calls() {
     let error = function_claim(&package, &image, "main").unwrap_err();
     assert!(error.contains("symbolic scalar validation does not admit an inline rotate"), "{error}");
     assert!(function_claim(&package, &image, "mix").is_ok());
+}
+
+// The x86-64 macOS lowering keeps the locals and operands of a small loop
+// leaf in registers, as the ARM64 lowering does. The leaf has no frame and
+// keeps every bounds and overflow check.
+#[test]
+fn amd64_macos_self_hosted_loop_leaves_run_in_registers() {
+    let fixture = Fixture::new();
+    let (package, image) = self_hosted_image(&fixture, "register-leaves");
+    let report = scope_report(&package, &image, &[]);
+    assert!(report.starts_with("verified main and its linked borrowed calls\n"), "{report}");
+    for name in ["tally", "fill"] {
+        let body = &image[reported_function(&report, name)];
+        // mov rsi, [rsp + 40]: the first argument word, with no frame.
+        assert!(body.starts_with(&[0x48, 0x8b, 0x74, 0x24, 0x28]), "{name}");
+        assert!(!body.windows(PROLOGUE.len()).any(|window| window == PROLOGUE), "{name}");
+        assert_eq!(body.last(), Some(&0xc3), "{name}");
+        // Each indexed access keeps its guard: jb over ud2.
+        assert!(body.windows(4).any(|window| window == [0x72, 0x02, 0x0f, 0x0b]), "{name}");
+    }
+    assert!(image[reported_function(&report, "main")].starts_with(&PROLOGUE));
+
+    // sete al becomes setne al in the comparison with the marker.
+    let tally = reported_function(&report, "tally");
+    let equal = [0x40, 0x0f, 0x94, 0xc0];
+    let changed = replace_in(&image, tally.clone(), &equal, &[0x40, 0x0f, 0x95, 0xc0]);
+    reject_scope(&package, &changed, &[], "return or trap differs from the typed core");
+    // The store writes one element below its index.
+    let fill = reported_function(&report, "fill");
+    let store = [0x44, 0x89, 0x14, 0x90]; // mov [rax + rdx * 4], r10d
+    let shifted = replace_in(&image, fill, &store, &[0x44, 0x89, 0x14, 0x50]);
+    assert!(!verify_scope(&package, &shifted, &[]).status.success());
 }

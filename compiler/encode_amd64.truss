@@ -40,12 +40,17 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
     let mutable branches: UnsignedWord = 0
     let mutable locals: UnsignedWord = 0
     let mutable previous: UnsignedWord = 0
+    let mutable registers = Amd64RegisterLeaf { end: 0, depth: 0 }
     let mutable catalog: [UnsignedWord; A64_INLINE_CATALOG_WORDS] = [0; A64_INLINE_CATALOG_WORDS]
     let rotate_count = amd64_rotate_catalog(&words[0..length], &mutable catalog, profile)
     let mutable at: UnsignedWord = 0
     while at < length {
         let leaf = amd64_leaf_rotate_width(&words[0..length], at, &catalog[0..rotate_count])
         let inline = amd64_literal_rotate_width(&words[0..length], at, &catalog[0..rotate_count])
+        if words[at] == 1 {
+            let end = amd64_register_leaf_end(&words[0..length], at, profile)
+            registers = Amd64RegisterLeaf { end: if end == at or leaf != 0 { 0 } else { end }, depth: 0 }
+        }
         if leaf != 0 {
             // The leaf body replaces the function's records through its return.
             if at != 0 and previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
@@ -108,8 +113,13 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
                 // A debug build carries the source extent of checked arithmetic.
                 let span = if operation >= 20 and operation <= 24 { third } else { 0 }
                 out.trap_span = span
-                let emitted = amd64_emit_record(&mutable no_output, &mutable out, operation, first, second,
-                    if span != 0 { 0 } else { third }, locals)
+                let emitted = if at < registers.end {
+                    amd64_leaf_record(&mutable no_output, &mutable out, &mutable registers, operation, first, second,
+                        if span != 0 { 0 } else { third })
+                } else {
+                    amd64_emit_record(&mutable no_output, &mutable out, operation, first, second,
+                        if span != 0 { 0 } else { third }, locals)
+                }
                 out.trap_span = 0
                 if emitted == false { return invalid }
             }
@@ -152,11 +162,16 @@ function amd64_encode(
     let mutable sites = Amd64ConcurrencyCalls { functions: functions.len, next: 0, darwin: profile == AMD64_DARWIN_PROFILE }
     let mutable branch: UnsignedWord = 0
     let mutable locals: UnsignedWord = 0
+    let mutable registers = Amd64RegisterLeaf { end: 0, depth: 0 }
     let mutable catalog: [UnsignedWord; A64_INLINE_CATALOG_WORDS] = [0; A64_INLINE_CATALOG_WORDS]
     let rotate_count = amd64_rotate_catalog(words, &mutable catalog, profile)
     while at < words.len {
         let leaf = amd64_leaf_rotate_width(words, at, &catalog[0..rotate_count])
         let inline = amd64_literal_rotate_width(words, at, &catalog[0..rotate_count])
+        if words[at] == 1 {
+            let end = amd64_register_leaf_end(words, at, profile)
+            registers = Amd64RegisterLeaf { end: if end == at or leaf != 0 { 0 } else { end }, depth: 0 }
+        }
         if leaf != 0 {
             if at != 0 and words[at - 4] == 7 { amd64_put(code, &mutable out, 2, AMD64_UD2) }
             if functions[words[at + 1]] != 0 { return false }
@@ -189,7 +204,9 @@ function amd64_encode(
                 labels[first] = out.position + 1
             }
             if operation == 8 or operation == 9 or operation == 14 {
-                branches[branch] = out.position + amd64_branch_displacement(operation)
+                branches[branch] = out.position + (if at < registers.end {
+                    amd64_leaf_branch_displacement(operation)
+                } else { amd64_branch_displacement(operation) })
                 branches[branch + 1] = first
                 branch = branch + 2
             }
@@ -214,8 +231,13 @@ function amd64_encode(
             } else {
                 let span = if operation >= 20 and operation <= 24 { third } else { 0 }
                 out.trap_span = span
-                let emitted = amd64_emit_record(code, &mutable out, operation, first, second,
-                    if span != 0 { 0 } else { third }, locals)
+                let emitted = if at < registers.end {
+                    amd64_leaf_record(code, &mutable out, &mutable registers, operation, first, second,
+                        if span != 0 { 0 } else { third })
+                } else {
+                    amd64_emit_record(code, &mutable out, operation, first, second,
+                        if span != 0 { 0 } else { third }, locals)
+                }
                 out.trap_span = 0
                 if emitted == false { return false }
             }

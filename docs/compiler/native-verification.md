@@ -53,6 +53,8 @@ The scope options also accept a bootstrap image. The verifier first regenerates 
 
 The self-hosted x86-64 macOS lowering keeps the two-shift rotate leaf out of a frame and replaces each call of it with a literal amount by one rotate of the top operand slot, as the ARM64 lowering does. The verifier binds each such rotate to its source call, checks the callee, width, and amount, and the closed interpreter compares the rotated word with the typed call. A call graph with an inline rotate is checked by its one execution, not symbolically. The Linux lowering keeps every call. [Rotate lowering](../../compiler/amd64_rotate.truss)
 
+The same lowering keeps the locals and operands of a small loop leaf in registers. Such a leaf has at most five locals, makes no call, and forms no local address. It has no frame: it copies its argument words from the caller's operand slots, uses only registers that no convention preserves, and returns with `ret`. Every bounds, overflow, and width check of the stack lowering remains, and the same machines validate it. The Linux lowering keeps frames. [Register leaves](../../compiler/amd64_register_leaf.truss)
+
 `truss-bootstrap symbolize` accepts both bootstrap and self-hosted x86-64 images.
 
 Scoped tasks start a thread with `pthread_create` on a one-megabyte stack and join with `pthread_join`. A mutex is an `os_unfair_lock`, as on ARM64 macOS. Channel publication relies on the architecture's memory ordering rules, with the same ring as the Linux thunks. [Adapters](../../verification/darwin-amd64/amd64.S) · [Regressions](../../bootstrap/tests/macho_amd64.rs)

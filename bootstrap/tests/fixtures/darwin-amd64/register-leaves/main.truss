@@ -1,0 +1,24 @@
+function tally(values: &Slice<UInt8>, marker: UInt8) -> UInt64 effects { read(values) } terminates {
+    let mutable index: UInt64 = 0
+    let mutable count: UInt64 = 0
+    while index < values.len invariant index <= values.len and count <= index decreases values.len - index {
+        if values[index] == marker { count = count + 1 }
+        index = index + 1
+    }
+    count
+}
+
+function fill(values: &mutable Slice<UInt32>, start: UInt32) -> () effects { read(values), write(values) } terminates {
+    let mutable index: UInt64 = 0
+    while index < values.len invariant index <= values.len decreases values.len - index {
+        values[index] = start
+        index = index + 1
+    }
+}
+
+function main() -> UInt8 {
+    let mutable words: [UInt32; 3] = [1, 2, 3]
+    fill(&mutable words, 7)
+    let total = tally(&[1, 2, 2, 4, 2], 2)
+    if total == 3 and words[0] == 7 and words[2] == 7 { 0 } else { 1 }
+}
