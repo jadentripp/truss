@@ -15,7 +15,7 @@ use crate::{
     artifact, core_validate,
     ir::{Function, Program, Ty},
     linked_probe::Probe,
-    macho_amd64::{self, SelfHosted},
+    macho_amd64::SelfHosted,
     package::Inputs,
     proof,
     proof_cache::Cache,
@@ -51,7 +51,7 @@ pub(crate) fn verify_bytes(
         loaded.source_id,
     )?;
 
-    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let image = super::open(bytes, program, lock, source)?;
     let bound = bind_scoped(&image, program)?;
     let target = CallGraph {
         image: &image,

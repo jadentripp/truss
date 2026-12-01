@@ -16,6 +16,7 @@ use super::{
     record_probe::admits, restrict, word_fill_amd64::same_frame,
 };
 use crate::{
+    macho_amd64::Lowering,
     amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDX, Source},
     ir::Program,
     native_validate::{
@@ -202,6 +203,26 @@ fn trace(
                 machine.flags = None;
                 true
             }
+            // The bootstrap forms the row address in a scratch register.
+            Kind::LoadAddress {
+                destination,
+                address: Memory { base: Some(base), index: Some((delta, 1)), displacement: 0 },
+            } if matches!(register(&state.machine, base), Value::Slice { .. }) => {
+                let machine = &mut state.machine;
+                let (Value::Slice { view, offset }, Value::Word(delta)) =
+                    (register(machine, base).clone(), register(machine, delta).clone())
+                else {
+                    return Err("cyclic record probe forms an address from a non-offset".into());
+                };
+                machine.write(
+                    destination,
+                    Value::Slice {
+                        view,
+                        offset: offset.add(delta)?,
+                    },
+                )?;
+                true
+            }
             Kind::Move {
                 width: 64,
                 destination: Place::Register(destination),
@@ -231,16 +252,22 @@ fn trace(
                 Some(field) => {
                     let machine = &state.machine;
                     let value = register(machine, source);
-                    let ordered = match (state.writes, field) {
-                        (0, COUNT_OFFSET) => {
-                            holds(machine, value, &probe.row_count.clone().add(number(1))?)?
-                        }
-                        (1, 0) => holds(machine, value, &probe.key)?,
-                        _ => false,
+                    // The self-hosted lowering stores a record's last word
+                    // first, and the bootstrap its first.
+                    let first = match machine.lowering {
+                        Lowering::SelfHosted => COUNT_OFFSET,
+                        Lowering::Bootstrap => 0,
                     };
+                    let ordered = (state.writes == 0) == (field == first)
+                        && state.writes < 2
+                        && if field == COUNT_OFFSET {
+                            holds(machine, value, &probe.row_count.clone().add(number(1))?)?
+                        } else {
+                            holds(machine, value, &probe.key)?
+                        };
                     if !ordered || !state.read_key || !state.read_count {
                         return Err(
-                            "cyclic record probe must write the incremented count and then the key"
+                            "cyclic record probe must write the incremented count and the key in its lowering's order"
                                 .into(),
                         );
                     }
@@ -389,6 +416,7 @@ pub(crate) fn verify(
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
+    lowering: Lowering,
 ) -> Check<String> {
     if !admits(&program.functions[id]) {
         return Err("typed function is outside the cyclic record probe subset".into());
@@ -424,6 +452,7 @@ pub(crate) fn verify(
     constrain_width(&mut entry, &key, 64)?;
     let rows = |path: Path| {
         Machine::entry(
+            lowering,
             path,
             vec![
                 Value::Slice {
@@ -543,9 +572,14 @@ pub(crate) fn verify(
         .chain([at_head.stack])
         .max()
         .unwrap_or(0);
+    let arguments = lowering.arguments();
+    let order = match lowering {
+        Lowering::SelfHosted => "count/key",
+        Lowering::Bootstrap => "key/count",
+    };
     Ok(format!(
         "scope symbolic-length cyclic probe over two-UInt64 records\n\
-         claim loop entry, back edge, and exit establish termination and preserve the return value, count-overflow trap before any write, exact key/count reads and ordered count/key writes, and unchanged storage outside the selected row\n\
-         premises valid x86-64 call with the aligned slice base, its length, and the key in operand slots, exclusive live initialized readable and writable rows, representable 16 * length and base + 16 * length, {stack} aligned writable stack bytes disjoint from the rows, and ordinary uninterrupted execution\n"
+         claim loop entry, back edge, and exit establish termination and preserve the return value, count-overflow trap before any write, exact key/count reads and ordered {order} writes, and unchanged storage outside the selected row\n\
+         premises valid x86-64 call with the aligned slice base, its length, and the key in {arguments}, exclusive live initialized readable and writable rows, representable 16 * length and base + 16 * length, {stack} aligned writable stack bytes disjoint from the rows, and ordinary uninterrupted execution\n"
     ))
 }

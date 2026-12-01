@@ -16,6 +16,7 @@ use super::{
     multiply, number, store,
 };
 use crate::{
+    macho_amd64::Lowering,
     amd64_decode::{
         Binary, Instruction, Kind, Memory, Place, RAX, RCX, RDI, RDX, RSI, Source,
     },
@@ -40,9 +41,15 @@ struct Native {
 }
 
 impl Native {
-    fn frame(arguments: Vec<Value>, path: Path, views: Vec<View>, slice_writes: SliceWrites) -> Self {
+    fn frame(
+        lowering: Lowering,
+        arguments: Vec<Value>,
+        path: Path,
+        views: Vec<View>,
+        slice_writes: SliceWrites,
+    ) -> Self {
         Self {
-            core: Machine::entry(path, arguments),
+            core: Machine::entry(lowering, path, arguments),
             writes: Writes::new(),
             slice_writes,
             views,
@@ -106,6 +113,7 @@ pub(super) fn execute(
     result: Ty,
     boundary: &mut Boundary,
     entry: Option<(&Program, &LinkedFunctions, usize)>,
+    lowering: Lowering,
 ) -> Check<Vec<Execution>> {
     let views = match (&parameters[..], entry) {
         (
@@ -148,7 +156,7 @@ pub(super) fn execute(
         .into_iter()
         .map(argument)
         .collect::<Check<Vec<_>>>()?;
-    let initial = Native::frame(arguments, path, views, SliceWrites::default());
+    let initial = Native::frame(lowering, arguments, path, views, SliceWrites::default());
     let mut run = Run {
         text,
         graph: entry.map(|(program, linked, _)| (program, linked)),
@@ -171,11 +179,27 @@ struct CallOutcomes {
     trapped: Vec<Execution>,
 }
 
-// The constant offset of an access through a borrowed record address.
+// The constant offset of an access through a borrowed record address, as the
+// self-hosted lowering lays the record out: its first word is its highest.
+// The bootstrap's first word is its lowest.
 fn record_offset(state: &Native, memory: Memory) -> Option<i64> {
     match (memory.index, state.value(memory.base?)) {
-        (None, Value::Borrowed(base)) => base.checked_add(memory.displacement),
+        (None, Value::Borrowed(base)) => {
+            let offset = base.checked_add(memory.displacement)?;
+            match state.core.lowering {
+                Lowering::SelfHosted => Some(offset),
+                Lowering::Bootstrap => offset.checked_neg(),
+            }
+        }
         _ => None,
+    }
+}
+
+// The registers that return a result's words.
+fn results(lowering: Lowering) -> &'static [u8] {
+    match lowering {
+        Lowering::SelfHosted => &RESULTS,
+        Lowering::Bootstrap => &RESULTS[..5],
     }
 }
 
@@ -191,7 +215,7 @@ impl Run<'_, '_> {
         if depth >= MAX_CALL_DEPTH {
             return Err("native memory call depth exceeds checker capacity".into());
         }
-        if result.words() > RESULTS.len() {
+        if result.words() > results(initial.core.lowering).len() {
             return Err("native memory result exceeds the return-register capacity".into());
         }
         let sites: BTreeMap<usize, usize> = match (self.graph, function) {
@@ -239,7 +263,7 @@ impl Run<'_, '_> {
                                     .into(),
                             );
                         }
-                        let words = RESULTS[..result.words()]
+                        let words = results(core.lowering)[..result.words()]
                             .iter()
                             .map(|&register| core.read(register))
                             .collect::<Check<Vec<_>>>()?;
@@ -345,6 +369,22 @@ impl Run<'_, '_> {
                 let mut state = state.clone();
                 state.core.write(register, Value::Borrowed(offset))?;
                 state.core.flags = None;
+                next(state)
+            }
+            // The address of a later word of a record.
+            Kind::LoadAddress {
+                destination,
+                address: Memory { base: Some(base), index: None, displacement },
+            } if matches!(state.value(base), Value::Borrowed(_)) => {
+                let Value::Borrowed(offset) = *state.value(base) else {
+                    unreachable!()
+                };
+                let offset = offset
+                    .checked_add(displacement)
+                    .filter(|offset| (-MAX_REGION_BYTES..=MAX_REGION_BYTES).contains(offset))
+                    .ok_or("native borrowed-address adjustment exceeds checker capacity")?;
+                let mut state = state.clone();
+                state.core.write(destination, Value::Borrowed(offset))?;
                 next(state)
             }
             // The start of a narrowed byte view.
@@ -500,6 +540,7 @@ impl Run<'_, '_> {
         // storage only through its checked slice arguments. The caller's
         // views remain suspended until the callee returns.
         let frame = Native::frame(
+            caller.core.lowering,
             words,
             caller.core.path.clone(),
             views,
@@ -520,7 +561,7 @@ impl Run<'_, '_> {
             match outcome.result {
                 Some(words) => {
                     continuation.core.finish_call();
-                    for (register, word) in RESULTS.into_iter().zip(words) {
+                    for (&register, word) in results(continuation.core.lowering).iter().zip(words) {
                         continuation.core.write(register, Value::Word(word))?;
                     }
                     outcomes.resumed.push(continuation);

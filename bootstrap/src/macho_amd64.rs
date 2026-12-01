@@ -73,6 +73,22 @@ fn text(code: &Object) -> Result<(Vec<u8>, Vec<Bind>), String> {
     layout(code).map(|(text, binds, _)| (text, binds))
 }
 
+/// The audited adapter that a host call of the checked object reaches.
+pub(crate) fn adapter(target: CallTarget) -> Result<&'static darwin_amd64::Adapter, String> {
+    match target {
+        CallTarget::Foreign(import) => darwin_amd64::adapter(import).ok_or_else(|| {
+            format!("host import {} has no x86-64 macOS binding", import.name())
+        }),
+        CallTarget::Host(host) => darwin_amd64::runtime(host)
+            .ok_or_else(|| format!("Linux host call {host:?} in an x86-64 macOS image")),
+        CallTarget::Adapter(name) => darwin_amd64::named(name)
+            .ok_or_else(|| format!("unknown x86-64 macOS adapter {name}")),
+        CallTarget::Local(_) | CallTarget::SqliteVersion => {
+            Err("x86-64 macOS call does not reach an adapter".into())
+        }
+    }
+}
+
 // The third value records where each reached adapter starts in the text.
 #[allow(clippy::type_complexity)]
 fn layout(code: &Object) -> Result<(Vec<u8>, Vec<Bind>, BTreeMap<&'static str, usize>), String> {
@@ -109,17 +125,7 @@ fn layout(code: &Object) -> Result<(Vec<u8>, Vec<Bind>, BTreeMap<&'static str, u
                 patch(&mut text, site..site + 4, program + offset)?;
             }
             CallTarget::Foreign(_) | CallTarget::Host(_) | CallTarget::Adapter(_) => {
-                let adapter = match call.target {
-                    CallTarget::Foreign(import) => darwin_amd64::adapter(import).ok_or_else(|| {
-                        format!("host import {} has no x86-64 macOS binding", import.name())
-                    })?,
-                    CallTarget::Host(host) => darwin_amd64::runtime(host).ok_or_else(|| {
-                        format!("Linux host call {host:?} in an x86-64 macOS image")
-                    })?,
-                    CallTarget::Adapter(name) => darwin_amd64::named(name)
-                        .ok_or_else(|| format!("unknown x86-64 macOS adapter {name}"))?,
-                    _ => unreachable!(),
-                };
+                let adapter = adapter(call.target)?;
                 let start = match adapters.get(adapter.name) {
                     Some(&start) => start,
                     None => {
@@ -388,11 +394,34 @@ pub(crate) fn check_self_hosted(
     self_hosted(image, lock, source).map(|_| ())
 }
 
-/// The checked parts of a sealed self-hosted image. Offsets are relative to
-/// `__text`, which begins with the entry adapter.
+/// The private x86-64 lowering that produced the functions of an image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lowering {
+    /// The self-hosted compiler's stack machine: operand slots, with argument
+    /// words above the return address and the last word nearest it.
+    SelfHosted,
+    /// The bootstrap's frame cells: an argument array above the return
+    /// address with the first word nearest it, and five value registers.
+    Bootstrap,
+}
+
+impl Lowering {
+    /// Where a call's argument words travel, as a verification report names it.
+    pub(crate) fn arguments(self) -> &'static str {
+        match self {
+            Self::SelfHosted => "operand slots",
+            Self::Bootstrap => "its argument array",
+        }
+    }
+}
+
+/// The checked parts of a sealed image. Offsets are relative to `__text`,
+/// which begins with the entry adapter.
 pub(crate) struct SelfHosted<'a> {
     pub(crate) text: &'a [u8],
-    /// The function ranges its evidence names, in address order.
+    pub(crate) lowering: Lowering,
+    /// The function ranges in address order. A self-hosted image names them
+    /// in its evidence, and a bootstrap image is regenerated to find them.
     pub(crate) functions: Vec<std::ops::Range<usize>>,
     /// The destination of the entry adapter's call.
     pub(crate) entry: usize,
@@ -441,7 +470,40 @@ pub(crate) fn self_hosted(
         }
         at += 8 + size;
     }
-    let mut at = functions_end.ok_or("self-hosted image lacks its package evidence")?;
+    let at = functions_end.ok_or("self-hosted image lacks its package evidence")?;
+    sealed(bound, Lowering::SelfHosted, functions, at)
+}
+
+/// The parts of a bootstrap image whose regenerated object places these
+/// functions. The trap that its checks share follows the last function.
+pub(crate) fn bootstrap(
+    image: &[u8],
+    functions: Vec<std::ops::Range<usize>>,
+) -> Result<SelfHosted<'_>, String> {
+    let bound = Bound::read(image)?;
+    if bound.self_hosted() {
+        return Err("expected a bootstrap x86-64 Mach-O image".into());
+    }
+    let mut end = ENTRY.len();
+    for range in &functions {
+        if range.start != end || range.is_empty() {
+            return Err("bootstrap function ranges are not contiguous".into());
+        }
+        end = range.end;
+    }
+    if crate::amd64_decode::traps_at(bound.text, end) {
+        end += 2;
+    }
+    sealed(bound, Lowering::Bootstrap, functions, end)
+}
+
+// Everything after the functions must be audited adapters.
+fn sealed<'a>(
+    bound: Bound<'a>,
+    lowering: Lowering,
+    functions: Vec<std::ops::Range<usize>>,
+    mut at: usize,
+) -> Result<SelfHosted<'a>, String> {
     if bound.text.get(..ENTRY_CALL + 1) != Some(&ENTRY[..ENTRY_CALL + 1])
         || bound.text.get(ENTRY_CALL + 5..ENTRY.len()) != Some(&ENTRY[ENTRY_CALL + 5..])
     {
@@ -485,13 +547,13 @@ pub(crate) fn self_hosted(
             return Err(if audited {
                 "changed amd64 adapter binding".into()
             } else {
-                "self-hosted image carries host code outside the audited adapters".into()
+                "native image carries host code outside the audited adapters".into()
             });
         };
         adapters.insert(at, adapter);
         at += adapter.code.len();
     }
-    Ok(SelfHosted { text: bound.text, functions, entry, adapters })
+    Ok(SelfHosted { text: bound.text, lowering, functions, entry, adapters })
 }
 
 fn word_at(text: &[u8], at: usize) -> i32 {

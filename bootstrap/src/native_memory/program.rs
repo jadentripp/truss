@@ -17,6 +17,7 @@ use crate::{
     host::Import,
     ir::{Program, Ty},
     linked::PureImage,
+    macho_amd64::Lowering,
     native_validate::{Check, LinkedCall},
 };
 
@@ -152,16 +153,17 @@ pub fn verify_program(
     )
 }
 
-/// Validate a closed entry point of a self-hosted x86-64 macOS image.
+/// Validate a closed entry point of an x86-64 macOS image of either lowering.
 pub fn verify_program_amd64(
     text: &[u8],
     program: &Program,
     ranges: &BTreeMap<usize, Range<usize>>,
     calls: &BTreeMap<usize, Vec<LinkedCall>>,
+    lowering: Lowering,
 ) -> Check<BTreeSet<usize>> {
     check_entry(program)?;
     let expected = source::execute(program, None)?;
-    amd64::execute(text, program, ranges, calls, &BTreeMap::new(), &expected.root)
+    amd64::execute(text, program, ranges, calls, &BTreeMap::new(), &expected.root, lowering)
 }
 
 pub struct HeapScenario {
@@ -208,9 +210,10 @@ pub fn verify_heap_amd64(
     ranges: &BTreeMap<usize, Range<usize>>,
     calls: &BTreeMap<usize, Vec<LinkedCall>>,
     adapters: &BTreeMap<usize, &'static Adapter>,
+    lowering: Lowering,
 ) -> Check<HeapExecution> {
     heap_scenarios(program, |expected| {
-        amd64::execute(text, program, ranges, calls, adapters, expected)
+        amd64::execute(text, program, ranges, calls, adapters, expected, lowering)
     })
 }
 

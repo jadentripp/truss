@@ -108,7 +108,7 @@ pub(in crate::provider_artifact) fn check_released_body(body: &Body) -> Result<(
             {
                 return Err("released provider body branches outside its instructions".into());
             }
-            Kind::LoadCodeAddress { .. } | Kind::CallRegister(_) => {
+            Kind::LoadCodeAddress { .. } | Kind::CallRegister(_) | Kind::CallMemory(_) => {
                 return Err("released provider body forms a code address".into());
             }
             _ => {}

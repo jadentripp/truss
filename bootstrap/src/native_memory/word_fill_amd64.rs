@@ -335,6 +335,7 @@ fn prove_helper(
     words: &Words,
     invariant: &Path,
     budget: &mut Budget,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<i64> {
     let paths = restrict(invariant, &words.remaining()?, Relation::Gt)?;
     let [path] = paths.as_slice() else {
@@ -342,6 +343,7 @@ fn prove_helper(
     };
     let [base, length] = words.slice();
     let entry = Machine::entry(
+            lowering,
         path.clone(),
         vec![base, length, Value::Word(words.index.clone())],
     );
@@ -373,11 +375,12 @@ fn prove_loop(
     invariant: Path,
     helper_stack: i64,
     budget: &mut Budget,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<i64> {
     let outcomes = trace(
         body,
         words,
-        Machine::entry(entry, words.slice().into()),
+        Machine::entry(lowering, entry, words.slice().into()),
         Segment::Entry { head },
         budget,
     )?;
@@ -462,6 +465,7 @@ pub(crate) fn verify(
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<String> {
     if !admits(&program.functions[id]) {
         return Err("typed function is outside the word fill subset".into());
@@ -513,7 +517,7 @@ pub(crate) fn verify(
     invariant.extend([words.index.clone(), words.remaining()?]);
     constrain_width(&mut invariant, &words.cell, 64)?;
     let mut budget = Budget(MAX_STEPS);
-    let helper_stack = prove_helper(&helper_body, &words, &invariant, &mut budget)?;
+    let helper_stack = prove_helper(&helper_body, &words, &invariant, &mut budget, lowering)?;
     let stack = prove_loop(
         &root,
         head,
@@ -522,13 +526,15 @@ pub(crate) fn verify(
         invariant,
         helper_stack,
         &mut budget,
+        lowering,
     )?;
     let helper_name = &program.functions[helper].name;
+    let arguments = lowering.arguments();
     Ok(format!(
         "scope symbolic-length UInt64 slice fill, including linked helper {helper_name} at __text+{:#x}..{:#x}\n\
          claim loop entry, back edge, and exit establish termination, zero-filled extent, returned extent, no trap, frame restoration, and unchanged storage outside the slice and private stack\n\
          helper claim one in-bounds UInt64 read followed by one zero write to the same cell, returning its old value\n\
-         premises valid x86-64 call with the aligned slice base and its length in operand slots, an exclusive live readable and writable initialized slice, representable 8 * length and base + 8 * length, {stack} aligned writable stack bytes disjoint from the slice, and ordinary uninterrupted execution\n\
+         premises valid x86-64 call with the aligned slice base and its length in {arguments}, an exclusive live readable and writable initialized slice, representable 8 * length and base + 8 * length, {stack} aligned writable stack bytes disjoint from the slice, and ordinary uninterrupted execution\n\
          core-model-sha256 {model}\n",
         helper_range.start, helper_range.end,
     ))
@@ -539,6 +545,7 @@ pub(crate) fn verify_store(
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<String> {
     let model = core_derivation::check_publication_model(program, id)?;
     let range = linked
@@ -564,6 +571,7 @@ pub(crate) fn verify_store(
     }
     let [base, length] = words.slice();
     let entry = Machine::entry(
+            lowering,
         path,
         vec![
             base,
@@ -581,10 +589,11 @@ pub(crate) fn verify_store(
         }
     }
     let stack = peak(&outcomes)?;
+    let arguments = lowering.arguments();
     Ok(format!(
         "scope selected linked UInt64 vacancy store\n\
          claim one in-bounds UInt64 write of marker to buckets[at], all other cells unchanged, no trap, termination, and frame restoration\n\
-         premises valid x86-64 call with the aligned slice base, its length, the home and distance words, at, and marker in operand slots; at < length; live initialized exclusively borrowed storage; representable 8 * length and base + 8 * length; {stack} aligned writable stack bytes disjoint from the slice; ordinary uninterrupted execution\n\
+         premises valid x86-64 call with the aligned slice base, its length, the home and distance words, at, and marker in {arguments}; at < length; live initialized exclusively borrowed storage; representable 8 * length and base + 8 * length; {stack} aligned writable stack bytes disjoint from the slice; ordinary uninterrupted execution\n\
          core-model-sha256 {model}\n",
     ))
 }

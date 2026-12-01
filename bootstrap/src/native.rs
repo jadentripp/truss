@@ -80,6 +80,7 @@ pub(crate) fn link_linux_amd64(program: &Program, destination: &Path) -> Result<
 /// bind its image to the package inputs.
 struct DarwinAmd64 {
     code: crate::elf_amd64::Object,
+    sites: Vec<crate::amd64_codegen::Site>,
     evidence: Vec<u8>,
     symbols: Vec<macho_exec::LocalSymbol>,
 }
@@ -90,7 +91,7 @@ fn darwin_amd64_object(
     source_id: Digest,
     debug_traps: bool,
 ) -> Result<DarwinAmd64, String> {
-    let code = crate::amd64_codegen::generate_darwin(program, debug_traps)?;
+    let (code, sites) = crate::amd64_codegen::generate_darwin_sites(program, debug_traps)?;
     let mut evidence = AMD64_DARWIN_EVIDENCE.to_vec();
     evidence.extend_from_slice(lock_id.as_bytes());
     evidence.extend_from_slice(source_id.as_bytes());
@@ -125,7 +126,7 @@ fn darwin_amd64_object(
     }
     symbols.sort_by_key(|symbol| symbol.offset);
     symbols.dedup_by_key(|symbol| symbol.offset);
-    Ok(DarwinAmd64 { code, evidence, symbols })
+    Ok(DarwinAmd64 { code, sites, evidence, symbols })
 }
 
 pub(crate) fn link_darwin_amd64(
@@ -159,14 +160,14 @@ pub(crate) fn verify_darwin_amd64(
     let image = artifact::read_bytes(path)?;
     // The self-hosted lowering differs from the bootstrap's, so its images
     // are validated instruction by instruction rather than by regeneration.
-    if crate::macho_amd64::Bound::read(&image).is_ok_and(|bound| bound.self_hosted()) {
+    // A scoped check of a bootstrap image regenerates it and then validates
+    // its instructions in the same way.
+    if !matches!(scope, crate::verify_image::amd64::Scope::Closed)
+        || crate::macho_amd64::Bound::read(&image).is_ok_and(|bound| bound.self_hosted())
+    {
         return crate::verify_image::amd64::verify(&image, program, lock, source, scope);
     }
-    if !matches!(scope, crate::verify_image::amd64::Scope::Closed) {
-        return Err("scoped amd64 verification requires a self-hosted image".into());
-    }
-    let object = darwin_amd64_checked(&image, program, lock, source)?;
-    let _ = &object;
+    darwin_amd64_checked(&image, program, lock, source)?;
     Ok(format!(
         "verified complete amd64 Mach-O image\ntarget {}\npackage-lock-sha256 {lock}\nsource-sha256 {source}\nimage-sha256 {}\npremise the Darwin loader binds each host symbol to its documented operation",
         Target::DarwinAmd64.name(),
@@ -212,6 +213,89 @@ pub(crate) fn darwin_amd64_source_ranges(
         .ok_or("truncated amd64 Mach-O text")?
         .to_vec();
     Ok((ranges, text))
+}
+
+/// The function ranges of a bootstrap image in address order, relative to
+/// `__text`, once the image is the regenerated object of this program.
+pub(crate) fn darwin_amd64_function_ranges(
+    image: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<Vec<std::ops::Range<usize>>, String> {
+    let object = darwin_amd64_checked(image, program, lock, source)?;
+    let entry = crate::macho_amd64::ENTRY_BYTES;
+    let mut starts = object.code.functions.clone();
+    starts.sort_unstable();
+    // Each function ends with `leave; ret`. The shared trap follows the last.
+    let text = &object.code.text;
+    let end = if text.ends_with(&[0xc9, 0xc3, 0x0f, 0x0b]) { text.len() - 2 } else { text.len() };
+    Ok(starts
+        .iter()
+        .enumerate()
+        .map(|(index, &start)| entry + start..entry + starts.get(index + 1).copied().unwrap_or(end))
+        .collect())
+}
+
+/// A source site of a bootstrap image: the extent of its lowering in
+/// `__text` and each adapter call within it.
+pub(crate) struct DarwinAmd64Site {
+    pub(crate) function: usize,
+    pub(crate) source: crate::verify_image::CallSite,
+    pub(crate) range: std::ops::Range<usize>,
+    pub(crate) adapters: Vec<(usize, &'static str)>,
+}
+
+/// The source sites of a bootstrap image in emitted order, once the image is
+/// the regenerated object of this program. Every instruction of a site is
+/// therefore what the checked lowering emits for its source operation.
+pub(crate) fn darwin_amd64_sites(
+    image: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<Vec<DarwinAmd64Site>, String> {
+    use crate::elf_amd64::CallTarget;
+
+    let object = darwin_amd64_checked(image, program, lock, source)?;
+    let entry = crate::macho_amd64::ENTRY_BYTES;
+    let mut calls = object.code.calls.iter().peekable();
+    let mut sites = Vec::new();
+    let mut previous: Option<(usize, usize)> = None;
+    for site in &object.sites {
+        let start = match previous {
+            Some((function, end)) if function == site.function => end,
+            _ => *object
+                .code
+                .functions
+                .get(site.function)
+                .ok_or("regenerated site names an unemitted function")?,
+        };
+        if site.end < start {
+            return Err("regenerated sites are not in emitted order".into());
+        }
+        let mut adapters = Vec::new();
+        while let Some(call) = calls.next_if(|call| call.offset < site.end) {
+            if matches!(call.target, CallTarget::Local(_)) {
+                continue;
+            }
+            if call.offset < start {
+                return Err("regenerated host call lies outside every source site".into());
+            }
+            adapters.push((entry + call.offset, crate::macho_amd64::adapter(call.target)?.name));
+        }
+        previous = Some((site.function, site.end));
+        sites.push(DarwinAmd64Site {
+            function: site.function,
+            source: site.source,
+            range: entry + start..entry + site.end,
+            adapters,
+        });
+    }
+    if calls.any(|call| !matches!(call.target, CallTarget::Local(_))) {
+        return Err("regenerated host call lies outside every source site".into());
+    }
+    Ok(sites)
 }
 
 fn darwin_amd64_verify(image: &[u8], object: &mut DarwinAmd64) -> Result<(), String> {

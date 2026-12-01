@@ -267,19 +267,20 @@ fn validate_body(
     })
 }
 
-/// Validate a scalar function of a self-hosted x86-64 macOS image.
+/// Validate a scalar function of an x86-64 macOS image of either lowering.
 pub fn validate_composed_amd64(
     function: &Function,
     text: &[u8],
     range: Range<usize>,
     calls: &[LinkedCall],
     functions: &[Function],
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<()> {
     if !admits_body(function, true) {
         return Err("typed function is outside the admitted native-validation subset".into());
     }
     validate_executions(function, functions, |path, parameters| {
-        amd64::execute(text, &range, calls, path, parameters, function.result, functions)
+        amd64::execute(text, &range, calls, path, parameters, function.result, functions, lowering)
     })
 }
 

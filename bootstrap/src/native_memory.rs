@@ -676,7 +676,7 @@ pub(crate) enum SliceSpec {
 #[derive(Clone, Copy)]
 enum Linked<'a> {
     Arm64(&'a [u8]),
-    Amd64(&'a [u8]),
+    Amd64(&'a [u8], crate::macho_amd64::Lowering),
 }
 
 impl Linked<'_> {
@@ -693,9 +693,9 @@ impl Linked<'_> {
             Self::Arm64(text) => {
                 machine::execute(text, range, parameters, path, result, boundary, entry)
             }
-            Self::Amd64(text) => {
-                machine_amd64::execute(text, range, parameters, path, result, boundary, entry)
-            }
+            Self::Amd64(text, lowering) => machine_amd64::execute(
+                text, range, parameters, path, result, boundary, entry, lowering,
+            ),
         }
     }
 }
@@ -710,15 +710,16 @@ pub(crate) fn verify_linked_slice(
     verify_slice_body(Linked::Arm64(image.text), program, id, linked, spec)
 }
 
-/// Check a byte-slice function of a self-hosted x86-64 macOS image.
+/// Check a byte-slice function of an x86-64 macOS image of either lowering.
 pub(crate) fn verify_linked_slice_amd64(
     text: &[u8],
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
     spec: Option<SliceSpec>,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<Premise> {
-    verify_slice_body(Linked::Amd64(text), program, id, linked, spec)
+    verify_slice_body(Linked::Amd64(text, lowering), program, id, linked, spec)
 }
 
 fn verify_slice_body(
@@ -851,15 +852,16 @@ pub fn verify_record(
     verify_record_body(Linked::Arm64(image.text), program, id, range, linked, false)
 }
 
-/// Check a record function of a self-hosted x86-64 macOS image.
+/// Check a record function of an x86-64 macOS image of either lowering.
 pub(crate) fn verify_record_amd64(
     text: &[u8],
     program: &Program,
     id: usize,
     range: Range<usize>,
     linked: &LinkedFunctions,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<Premise> {
-    verify_record_body(Linked::Amd64(text), program, id, range, linked, false)
+    verify_record_body(Linked::Amd64(text, lowering), program, id, range, linked, false)
 }
 
 pub(crate) fn verify_mutex_callback(
@@ -872,15 +874,16 @@ pub(crate) fn verify_mutex_callback(
     verify_callback_body(Linked::Arm64(image.text), program, id, linked, update)
 }
 
-/// Check a mutex callback of a self-hosted x86-64 macOS image.
+/// Check a mutex callback of an x86-64 macOS image of either lowering.
 pub(crate) fn verify_mutex_callback_amd64(
     text: &[u8],
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
     update: bool,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<()> {
-    verify_callback_body(Linked::Amd64(text), program, id, linked, update)
+    verify_callback_body(Linked::Amd64(text, lowering), program, id, linked, update)
 }
 
 fn verify_callback_body(

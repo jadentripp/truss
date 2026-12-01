@@ -20,6 +20,7 @@ use crate::{
         MAX_AGGREGATE_WORDS, Program, Stmt, TagArm, Ty,
     },
     linux_sqlite_bundle::Profile,
+    verify_image::CallSite,
 };
 
 const SCOPE: &str = "outside the supported amd64 subset";
@@ -55,6 +56,23 @@ pub(crate) fn generate(program: &Program) -> Result<Object, String> {
 /// Lower a program for x86-64 macOS, where host operations bind to libSystem.
 pub(crate) fn generate_darwin(program: &Program, debug_traps: bool) -> Result<Object, String> {
     generate_with_traps(program, Linkage::Darwin, debug_traps)
+}
+
+/// Where the lowering of one source host operation or call ends.
+pub(crate) struct Site {
+    /// The function that contains the site.
+    pub(crate) function: usize,
+    pub(crate) source: CallSite,
+    /// The offset in the object text after the site's last instruction.
+    pub(crate) end: usize,
+}
+
+/// The x86-64 macOS object with each site of its functions in emitted order.
+pub(crate) fn generate_darwin_sites(
+    program: &Program,
+    debug_traps: bool,
+) -> Result<(Object, Vec<Site>), String> {
+    generate_sites(program, Linkage::Darwin, debug_traps)
 }
 
 pub(crate) fn generate_sqlite_version(program: &Program) -> Result<Object, String> {
@@ -100,6 +118,14 @@ fn generate_with_traps(
     linkage: Linkage,
     debug_traps: bool,
 ) -> Result<Object, String> {
+    generate_sites(program, linkage, debug_traps).map(|(object, _)| object)
+}
+
+fn generate_sites(
+    program: &Program,
+    linkage: Linkage,
+    debug_traps: bool,
+) -> Result<(Object, Vec<Site>), String> {
     let entry = program.executable_entry()?;
     let main = &program.functions[entry];
     if main.parameters != 0 || main.result != Ty::Unsigned(8) {
@@ -112,6 +138,8 @@ fn generate_with_traps(
         locals: Vec::new(),
         calls: Vec::new(),
         traps: Vec::new(),
+        sites: Vec::new(),
+        function: 0,
         frame_extent: 0,
         indirect_result: false,
         debug_traps,
@@ -127,6 +155,7 @@ fn generate_with_traps(
         }
         slots[id] = Some(functions.len());
         functions.push(writer.text.len());
+        writer.function = id;
         writer
             .function(function)
             .map_err(|error| format!("{error} in amd64 function {}", function.name))?;
@@ -153,12 +182,15 @@ fn generate_with_traps(
     if writer.text.len() > MAX_TEXT {
         return Err("amd64 text exceeds the supported extent".into());
     }
-    Ok(Object {
-        text: writer.text,
-        entry: functions[entry_slot],
-        functions,
-        calls: writer.calls,
-    })
+    Ok((
+        Object {
+            text: writer.text,
+            entry: functions[entry_slot],
+            functions,
+            calls: writer.calls,
+        },
+        writer.sites,
+    ))
 }
 
 fn entry_closure(program: &Program, entry: usize) -> Vec<bool> {
@@ -239,6 +271,10 @@ struct Writer<'a> {
     locals: Vec<(i32, Ty)>,
     calls: Vec<Call>,
     traps: Vec<usize>,
+    // Each lowered call or host operation of the functions so far.
+    sites: Vec<Site>,
+    // The function being lowered.
+    function: usize,
     frame_extent: usize,
     indirect_result: bool,
     debug_traps: bool,
@@ -311,6 +347,7 @@ impl Writer<'_> {
         let body_start = self.text.len();
         let first_call = self.calls.len();
         let first_trap = self.traps.len();
+        let first_site = self.sites.len();
         let mut incoming = if self.indirect_result { 24 } else { 16 };
         for (index, &ty) in parameters.iter().enumerate() {
             let (offset, _) = self.local(index)?;
@@ -332,6 +369,9 @@ impl Writer<'_> {
         }
         for trap in &mut self.traps[first_trap..] {
             *trap += prologue.len();
+        }
+        for site in &mut self.sites[first_site..] {
+            site.end += prologue.len();
         }
         self.text.splice(body_start..body_start, prologue);
         Ok(())
@@ -755,6 +795,7 @@ impl Writer<'_> {
                 element, capacity, ..
             } => {
                 self.allocate_storage(*element, capacity, depth + 1)?;
+                self.site(CallSite::Call(Callee::External(Import::MemoryMap), None));
             }
             ExprKind::StorageExtent { local, capacity } => {
                 let (slot, _) = self.local(*local)?;
@@ -781,6 +822,7 @@ impl Writer<'_> {
                 return_on_nonempty,
             } => {
                 self.release_storage(owner, *return_on_nonempty, depth + 1)?;
+                self.site(CallSite::Call(Callee::External(Import::MemoryUnmap), None));
             }
             ExprKind::If {
                 condition,
@@ -1687,7 +1729,18 @@ impl Writer<'_> {
         }
     }
 
+    // Record that the lowering of a source site ends here.
+    fn site(&mut self, source: CallSite) {
+        self.sites.push(Site { function: self.function, source, end: self.text.len() });
+    }
+
     fn call(&mut self, callee: Callee, args: &[Expr], depth: usize) -> Result<(), String> {
+        self.lower_call(callee, args, depth)?;
+        self.site(CallSite::call(callee, args));
+        Ok(())
+    }
+
+    fn lower_call(&mut self, callee: Callee, args: &[Expr], depth: usize) -> Result<(), String> {
         if self.linkage == Linkage::Tls
             && matches!(callee, Callee::External(Import::BindUnix | Import::SocketConnectUnix))
         {

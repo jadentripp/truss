@@ -16,7 +16,7 @@ use super::{
     word_fill_amd64::same_frame,
 };
 use crate::{
-    amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RBP, Source},
+    amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RBP, RDX, Source},
     core_derivation,
     ir::Program,
     native_validate::{
@@ -157,6 +157,24 @@ fn trace(
                 }
                 Some((destination, fold.product.clone()))
             }
+            // The bootstrap takes the low word of the unsigned product in
+            // RAX, which leaves the high word in RDX.
+            Kind::Multiply {
+                width: 64,
+                operand: Place::Register(source),
+            } => {
+                let machine = &state.machine;
+                let scales = |first: u8, second: u8| {
+                    Ok::<_, String>(
+                        word(machine, first, &fold.mixed)? && word(machine, second, &number(PRIME))?,
+                    )
+                };
+                if state.stage != 2 || !(scales(RAX, source)? || scales(source, RAX)?) {
+                    return Err("byte fold must multiply the mixed word by its prime".into());
+                }
+                state.machine.write(RDX, Value::Undefined)?;
+                Some((RAX, fold.product.clone()))
+            }
             _ => None,
         };
         if let Some((register, value)) = step {
@@ -212,6 +230,7 @@ pub(crate) fn verify(
     program: &Program,
     id: usize,
     linked: &LinkedFunctions,
+    lowering: crate::macho_amd64::Lowering,
 ) -> Check<String> {
     let model = core_derivation::check_fingerprint_model(program, id)?;
     let range = linked
@@ -261,7 +280,7 @@ pub(crate) fn verify(
         &instructions,
         &index,
         &fold,
-        Machine::entry(entry.clone(), slice),
+        Machine::entry(lowering, entry.clone(), slice),
         0,
         head,
         &mut budget,
@@ -352,10 +371,11 @@ pub(crate) fn verify(
         .chain([state.stack])
         .max()
         .unwrap_or(0);
+    let arguments = lowering.arguments();
     Ok(format!(
         "scope selected linked read-only byte fingerprint\n\
          claim termination, one in-bounds byte read per element in order, wrapping 64-bit XOR-and-multiply fold, unchanged memory, no trap, and frame restoration\n\
-         premises valid x86-64 call with the live initialized readable slice base and its length in operand slots, representable base + length, {stack} aligned writable stack bytes disjoint from the slice, and ordinary uninterrupted execution\n\
+         premises valid x86-64 call with the live initialized readable slice base and its length in {arguments}, representable base + length, {stack} aligned writable stack bytes disjoint from the slice, and ordinary uninterrupted execution\n\
          core-model-sha256 {model}\n"
     ))
 }

@@ -1,11 +1,14 @@
 // Copyright Bret Taylor
 
-//! Bind approved functions to the linked entries of a self-hosted x86-64
-//! macOS image, starting at the entry adapter's call.
+//! Bind approved functions to the linked entries of an x86-64 macOS image,
+//! starting at the entry adapter's call.
 //!
-//! The private amd64 lowering emits one `call rel32` per checked call site in
-//! source order, so the static site order proposes each binding. The concrete
-//! execution then compares the reached target and arguments on every call.
+//! Each private amd64 lowering emits one `call rel32` per checked call site
+//! in source order, so the static site order proposes each binding. The
+//! concrete execution then compares the reached target and arguments on
+//! every call. A self-hosted image names its function ranges in its evidence.
+//! A bootstrap image is regenerated from the program first, which places its
+//! functions, and its own lowering is then validated in the same way.
 
 #[path = "verify_amd64_host.rs"]
 pub(crate) mod host;
@@ -28,11 +31,27 @@ use crate::{
     darwin_amd64::Adapter,
     host::Import,
     ir::{Callee, Program},
-    macho_amd64::{self, SelfHosted},
+    macho_amd64::{self, Lowering, SelfHosted},
     native_validate::{self, LinkedCall, memory},
     target::Target,
 };
 use truss::digest::{Digest, sha256};
+
+/// The checked parts of an image of either private lowering. A bootstrap
+/// image must first be the regenerated object of the program, which places
+/// its functions.
+pub(crate) fn open<'a>(
+    bytes: &'a [u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<SelfHosted<'a>, String> {
+    if macho_amd64::Bound::read(bytes).is_ok_and(|bound| !bound.self_hosted()) {
+        let functions = crate::native::darwin_amd64_function_ranges(bytes, program, lock, source)?;
+        return macho_amd64::bootstrap(bytes, functions);
+    }
+    macho_amd64::self_hosted(bytes, lock, source)
+}
 
 /// The instructions of one function by their offset in `__text`.
 pub(crate) fn decode_function(
@@ -42,16 +61,62 @@ pub(crate) fn decode_function(
     if range.end > text.len() {
         return Err("invalid native function range".into());
     }
-    let mut instructions = Vec::new();
+    let mut instructions: Vec<(usize, Instruction)> = Vec::new();
     let mut at = range.start;
     while at < range.end {
         let instruction = amd64_decode::decode(text, at)
             .map_err(|error| format!("__text+{at:#x}: {error}"))?;
         at += instruction.length;
+        // The bootstrap places a borrowed literal in the text. It loads the
+        // address that follows a jump and jumps over the literal's bytes,
+        // which no instruction can reach.
+        if let Kind::Jump(resume) = instruction.kind
+            && let Some((_, Instruction { kind: Kind::LoadCodeAddress { target, .. }, .. })) =
+                instructions.last()
+            && *target == at
+            && (at..=range.end).contains(&resume)
+        {
+            instructions.push((at - instruction.length, instruction));
+            at = resume;
+            continue;
+        }
         instructions.push((at - instruction.length, instruction));
     }
     if at != range.end {
         return Err("native function range splits an instruction".into());
+    }
+    Ok(instructions)
+}
+
+/// The instructions that a function can reach. The bootstrap's checks share
+/// one trap beyond its functions. A branch there traps wherever the trap
+/// lies, so each such trap joins the body after the function's own
+/// instructions, which nothing may fall into.
+pub(crate) fn decode_body(
+    text: &[u8],
+    range: &Range<usize>,
+) -> Result<Vec<(usize, Instruction)>, String> {
+    let mut instructions = decode_function(text, range)?;
+    let mut traps = BTreeSet::new();
+    for &(_, instruction) in &instructions {
+        if let Kind::Jump(target) | Kind::Branch { target, .. } = instruction.kind
+            && !range.contains(&target)
+            && amd64_decode::traps_at(text, target)
+        {
+            traps.insert(target);
+        }
+    }
+    if traps.is_empty() {
+        return Ok(instructions);
+    }
+    if !matches!(
+        instructions.last(),
+        Some((_, Instruction { kind: Kind::Return | Kind::Jump(_) | Kind::Trap, .. }))
+    ) {
+        return Err("native function falls through its last instruction".into());
+    }
+    for at in traps {
+        instructions.push((at, amd64_decode::decode(text, at)?));
     }
     Ok(instructions)
 }
@@ -232,14 +297,22 @@ fn bind_stubbed(
                 return Err("native call does not reach a declared function entry".into());
             }
         }
-        for &(at, instruction) in &instructions {
+        for (index, &(at, instruction)) in instructions.iter().enumerate() {
             let (Kind::Jump(target)
             | Kind::Branch { target, .. }
             | Kind::LoadCodeAddress { target, .. }) = instruction.kind
             else {
                 continue;
             };
-            if !starts.contains(&target) {
+            // A literal's address is the end of the jump over its bytes.
+            let literal = matches!(instruction.kind, Kind::LoadCodeAddress { .. })
+                && instructions.get(index + 1).is_some_and(|&(jump, next)| {
+                    matches!(next.kind, Kind::Jump(_)) && jump + next.length == target
+                });
+            if !literal
+                && !starts.contains(&target)
+                && !amd64_decode::traps_at(image.text, target)
+            {
                 return Err(format!(
                     "native branch at __text+{at:#x} leaves the instructions of {}",
                     function.name
@@ -342,6 +415,7 @@ pub(crate) fn verify_scalar_scope(
             ranges[&id].clone(),
             &calls[&id],
             &program.functions,
+            image.lowering,
         )
         .map_err(|error| format!("linked body differs from {}: {error}", function.name))?;
     }
@@ -372,7 +446,7 @@ pub(crate) fn check_program_bytes<'a>(
     lock: Digest,
     source: Digest,
 ) -> Result<CheckedProgram<'a>, String> {
-    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let image = open(bytes, program, lock, source)?;
     let mut linked = bind(&image, program)?;
     // Every argument word travels in an operand slot. Only a result beyond
     // the result registers changes the shape of a call.
@@ -414,7 +488,13 @@ pub(crate) fn check_program_bytes<'a>(
         });
     }
     let executed =
-        memory::verify_program_amd64(image.text, program, &linked.ranges, &linked.calls)?;
+        memory::verify_program_amd64(
+        image.text,
+        program,
+        &linked.ranges,
+        &linked.calls,
+        image.lowering,
+    )?;
     linked.ranges.retain(|id, _| executed.contains(id));
     let (borrowed, _, indirect) = shapes(&linked);
     let heading = if indirect {
@@ -471,13 +551,13 @@ pub(crate) fn check_heap_bytes<'a>(
     lock: Digest,
     source: Digest,
 ) -> Result<CheckedHeap<'a>, String> {
-    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let image = open(bytes, program, lock, source)?;
     let bound = bind_scoped(&image, program)?;
     let mut imports = BTreeSet::new();
     for adapter in bound.adapters.values() {
         imports.insert(match adapter.name {
-            "memory_map" => Import::Mmap,
-            "memory_unmap" => Import::MemoryUnmap,
+            "memory_map" | "runtime_map" => Import::Mmap,
+            "memory_unmap" | "runtime_unmap" => Import::MemoryUnmap,
             _ => return Err("closed heap verification admits mapping and unmapping imports".into()),
         });
     }
@@ -487,6 +567,7 @@ pub(crate) fn check_heap_bytes<'a>(
         &bound.linked.ranges,
         &bound.linked.calls,
         &bound.adapters,
+        image.lowering,
     )?;
     let scenarios = execution.scenarios;
     let mut report = format!(
@@ -557,7 +638,7 @@ pub(crate) fn verify_function_bytes(
     source: Digest,
     function_name: &str,
 ) -> Result<String, String> {
-    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let image = open(bytes, program, lock, source)?;
     let mut matches = program
         .functions
         .iter()
@@ -585,13 +666,16 @@ pub(crate) fn verify_function_bytes(
             range.clone(),
             &linked.calls[&id],
             &program.functions,
+            image.lowering,
         )
         .map_err(|error| format!("linked scalar body differs from {function_name}: {error}"))?;
-        "scope selected scalar function's return, traps, direct call arguments, local stack accesses, and frame restoration\n\
-         premises valid call with zero-extended scalar arguments in operand slots and enough aligned writable stack\n"
-            .to_owned()
+        format!(
+            "scope selected scalar function's return, traps, direct call arguments, local stack accesses, and frame restoration\n\
+             premises valid call with zero-extended scalar arguments in {} and enough aligned writable stack\n",
+            image.lowering.arguments(),
+        )
     } else {
-        memory_claim(image.text, program, id, range.clone(), &linked)?
+        memory_claim(image.text, program, id, range.clone(), &linked, image.lowering)?
     };
     Ok(format!(
         "verified linked x86-64 body of {function_name} at __text+{:#x}..{:#x}\n\
@@ -615,6 +699,7 @@ fn memory_claim(
     id: usize,
     range: Range<usize>,
     linked: &LinkedFunctions,
+    lowering: Lowering,
 ) -> Result<String, String> {
     use memory::Premise;
     let function = &program.functions[id];
@@ -624,21 +709,21 @@ fn memory_claim(
             && function.representation_scope.is_some()
             && crate::core_derivation::check_fingerprint_model(program, id).is_ok())
     {
-        return memory::byte_fingerprint_amd64::verify(text, program, id, linked).map_err(
+        return memory::byte_fingerprint_amd64::verify(text, program, id, linked, lowering).map_err(
             |error| format!("linked byte fingerprint differs from {function_name}: {error}"),
         );
     }
     if function_name == "publish_vacancy" {
-        return memory::word_fill_amd64::verify_store(text, program, id, linked).map_err(|error| {
+        return memory::word_fill_amd64::verify_store(text, program, id, linked, lowering).map_err(|error| {
             format!("linked vacancy store differs from {function_name}: {error}")
         });
     }
     if memory::word_fill::admits(function) {
-        return memory::word_fill_amd64::verify(text, program, id, linked)
+        return memory::word_fill_amd64::verify(text, program, id, linked, lowering)
             .map_err(|error| format!("linked word fill differs from {function_name}: {error}"));
     }
     if memory::record_probe::admits(function) {
-        return memory::record_probe_amd64::verify(text, program, id, linked).map_err(|error| {
+        return memory::record_probe_amd64::verify(text, program, id, linked, lowering).map_err(|error| {
             format!("linked cyclic record probe differs from {function_name}: {error}")
         });
     }
@@ -650,9 +735,10 @@ fn memory_claim(
             id,
             linked,
             cache_step.then_some(memory::SliceSpec::CacheStep),
+            lowering,
         )
     } else {
-        memory::verify_record_amd64(text, program, id, range, linked)
+        memory::verify_record_amd64(text, program, id, range, linked, lowering)
     }
     .map_err(|error| format!("linked memory body differs from {function_name}: {error}"))?;
     let storage = match premise {
@@ -684,11 +770,12 @@ fn memory_claim(
     } else {
         ""
     };
+    let arguments = lowering.arguments();
     Ok(format!(
         "scope selected function's returns, traps, memory bounds, effects, and final borrowed memory\n\
          {frame}\
          {model}\
-         premises valid call with zero-extended scalar arguments in operand slots, enough aligned writable stack for this function and its nested calls, and {storage}. Borrowed storage has representable addresses and is disjoint from those stack frames.\n\
+         premises valid call with zero-extended scalar arguments in {arguments}, enough aligned writable stack for this function and its nested calls, and {storage}. Borrowed storage has representable addresses and is disjoint from those stack frames.\n\
          {requires}",
     ))
 }

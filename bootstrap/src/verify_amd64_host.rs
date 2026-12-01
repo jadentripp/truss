@@ -1,12 +1,14 @@
 // Copyright Bret Taylor
 
-//! Check the host call sites of a self-hosted x86-64 macOS image.
+//! Check the host call sites of an x86-64 macOS image.
 //!
 //! The private lowering reaches each host operation through an audited
-//! adapter, which the image check binds by digest and loader symbols. A site
-//! projects operand slots to the adapter's registers and its results back to
-//! operand slots. This module regenerates each site's exact instructions from
-//! the approved source operation and compares them with the linked text.
+//! adapter, which the image check binds by digest and loader symbols. A
+//! self-hosted site projects operand slots to the adapter's registers and its
+//! results back to operand slots. This module regenerates each such site's
+//! exact instructions from the approved source operation and compares them
+//! with the linked text. A bootstrap image is the regenerated object of its
+//! program, whose lowering names the extent of each site.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,7 +24,7 @@ use super::{Bound, bind_scoped};
 use crate::{
     host::Import,
     ir::{Callee, ChannelEnd, MutexOperation, Program, Ty},
-    macho_amd64::{self, SelfHosted},
+    macho_amd64::{self, Lowering, SelfHosted},
     target::Target,
 };
 use truss::digest::{Digest, sha256};
@@ -945,6 +947,74 @@ pub(crate) fn verify_sites(
     Ok(verified)
 }
 
+/// The host sites of a bootstrap image in source order. The image is the
+/// regenerated object of the program, so the checked lowering supplies each
+/// site's exact instructions, and every adapter call of a bound function
+/// must lie in the site of a source host operation.
+fn regenerated_sites(
+    bytes: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+    bound: &Bound,
+) -> Result<Vec<VerifiedSite>, String> {
+    let generated = crate::native::darwin_amd64_sites(bytes, program, lock, source)?;
+    let mut verified = Vec::new();
+    for (&function, range) in &bound.linked.ranges {
+        let name = &program.functions[function].name;
+        let mut source = Vec::new();
+        block_calls(&program.functions[function].body, &mut source);
+        let mut emitted = generated.iter().filter(|site| site.function == function);
+        let mut hosted = bound.adapters.range(range.clone());
+        for expected in source {
+            let Some((operation, callback)) = operation(program, expected)? else {
+                continue;
+            };
+            let differs = || {
+                format!(
+                    "linked {} site differs from approved function {name}",
+                    operation.name()
+                )
+            };
+            // A direct call between two host sites reaches no adapter.
+            let site = loop {
+                let site = emitted.next().ok_or_else(differs)?;
+                if site.source == expected {
+                    break site;
+                }
+                if self::operation(program, site.source)?.is_some() || !site.adapters.is_empty() {
+                    return Err(differs());
+                }
+            };
+            for &(at, adapter) in &site.adapters {
+                if !hosted.next().is_some_and(|(&linked, reached)| {
+                    linked == at && reached.name == adapter
+                }) {
+                    return Err(differs());
+                }
+            }
+            verified.push(VerifiedSite {
+                function,
+                range: site.range.clone(),
+                operation,
+                callback,
+                adapters: site.adapters.clone(),
+            });
+        }
+        if hosted.next().is_some()
+            || emitted.any(|site| {
+                !site.adapters.is_empty()
+                    || !matches!(self::operation(program, site.source), Ok(None))
+            })
+        {
+            return Err(format!(
+                "linked function {name} makes a call outside its approved sites"
+            ));
+        }
+    }
+    Ok(verified)
+}
+
 // Check each mutex predicate and update against its approved candidate
 // behavior, as the ARM64 transaction check does.
 fn verify_mutex_transactions(
@@ -979,6 +1049,7 @@ fn verify_mutex_transactions(
             id,
             &bound.linked,
             update,
+            image.lowering,
         )
         .map_err(|error| {
             format!("linked mutex {role} {name} differs from the approved candidate behavior: {error}")
@@ -1003,16 +1074,23 @@ pub(crate) fn verify_bytes(
     source: Digest,
     mutex_transactions: bool,
 ) -> Result<String, String> {
-    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let image = super::open(bytes, program, lock, source)?;
     let bound = bind_scoped(&image, program)?;
-    let sites = verify_sites(&image, program, &bound)?;
+    let sites = match image.lowering {
+        Lowering::SelfHosted => verify_sites(&image, program, &bound)?,
+        Lowering::Bootstrap => regenerated_sites(bytes, program, lock, source, &bound)?,
+    };
     if sites.is_empty() {
         return Err("the linked call graph has no audited host sites".into());
     }
+    let (instructions, arguments) = match image.lowering {
+        Lowering::SelfHosted => ("exact", "on the operand stack"),
+        Lowering::Bootstrap => ("regenerated", "in its frame and value registers"),
+    };
     let mut report = format!(
         "verified {} linked host ABI sites\ntarget {}\n\
-         scope exact site instructions, audited adapter instructions, and resolved Darwin dylib targets in source-bound functions\n\
-         premises each site is entered with its declared source arguments on the operand stack, \
+         scope {instructions} site instructions, audited adapter instructions, and resolved Darwin dylib targets in source-bound functions\n\
+         premises each site is entered with its declared source arguments {arguments}, \
          live borrows and owned regions, and sufficient aligned writable stack\n",
         sites.len(),
         Target::DarwinAmd64.name(),

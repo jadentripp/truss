@@ -87,7 +87,7 @@ pub(crate) fn audit(
                 )
             };
             match instruction.kind {
-                Kind::CallRegister(_) | Kind::LoadCodeAddress { .. } => return Err(unsupported()),
+                Kind::CallRegister(_) | Kind::CallMemory(_) | Kind::LoadCodeAddress { .. } => return Err(unsupported()),
                 Kind::Jump(target) | Kind::Branch { target, .. } if !range.contains(&target) => {
                     return Err(format!(
                         "branch leaves the selected native stdout function in {} at __text+{at:#x}",
@@ -135,6 +135,7 @@ pub(crate) fn audit(
                 range.clone(),
                 &[],
                 &program.functions,
+                image.lowering,
             )
             .is_ok()
         {

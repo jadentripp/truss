@@ -171,7 +171,7 @@ pub(crate) fn check(text: &[u8], range: Range<usize>) -> Check<Vec<usize>> {
                 frame.count = None;
                 calls.push(at);
             }
-            Kind::CallRegister(_) | Kind::LoadCodeAddress { .. } => {
+            Kind::CallRegister(_) | Kind::CallMemory(_) | Kind::LoadCodeAddress { .. } => {
                 return Err("indirect transfer is outside the local stack model".into());
             }
             // The canonical save and frame pointer.

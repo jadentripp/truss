@@ -24,6 +24,7 @@ use crate::{
     },
     ir::{Function, Ty},
     linear::Linear,
+    macho_amd64::Lowering,
 };
 
 const WORD: u8 = 64;
@@ -72,6 +73,7 @@ pub(super) struct Machine {
     pub(super) flags: Option<Flags>,
     pub(super) path: Path,
     pub(super) calls: Vec<CallEvent>,
+    pub(super) lowering: Lowering,
 }
 
 pub(super) fn word(value: i128) -> Value {
@@ -315,10 +317,19 @@ fn arithmetic(
         .collect())
 }
 
+// The offset of an argument word from the lowest one.
+fn argument_offset(lowering: Lowering, word: usize, words: usize) -> i64 {
+    match lowering {
+        Lowering::SelfHosted => 16 * (words - 1 - word) as i64,
+        Lowering::Bootstrap => 8 * word as i64,
+    }
+}
+
 impl Machine {
     /// The state at a function's entry, with its argument words above the
-    /// return address and the last word nearest it.
-    pub(super) fn entry(path: Path, arguments: Vec<Value>) -> Self {
+    /// return address. The self-hosted lowering leaves the last word nearest
+    /// it in operand slots, and the bootstrap's array begins with the first.
+    pub(super) fn entry(lowering: Lowering, path: Path, arguments: Vec<Value>) -> Self {
         let mut state = Self {
             registers: [const { Value::Undefined }; 16],
             sp: 0,
@@ -326,11 +337,12 @@ impl Machine {
             flags: None,
             path,
             calls: Vec::new(),
+            lowering,
         };
         state.registers[usize::from(RBP)] = Value::CallerFrame;
         let words = arguments.len();
         for (index, value) in arguments.into_iter().enumerate() {
-            state.stack.insert(8 + 16 * (words - 1 - index) as i64, value);
+            state.stack.insert(8 + argument_offset(lowering, index, words), value);
         }
         state
     }
@@ -344,7 +356,7 @@ impl Machine {
 
     /// The argument word of a call that the frame is about to make.
     pub(super) fn argument(&self, word: usize, words: usize) -> Check<Value> {
-        let slot = self.sp + 16 * (words - 1 - word) as i64;
+        let slot = self.sp + argument_offset(self.lowering, word, words);
         match self.stack.get(&slot) {
             Some(value) if slot < 0 => Ok(value.clone()),
             _ => Err("native call lacks an argument word".into()),
@@ -388,7 +400,7 @@ pub(super) fn decode(
     text: &[u8],
     range: &Range<usize>,
 ) -> Check<(Vec<(usize, Instruction)>, BTreeMap<usize, usize>)> {
-    let instructions = crate::verify_image::amd64::decode_function(text, range)?;
+    let instructions = crate::verify_image::amd64::decode_body(text, range)?;
     if instructions.len() > MAX_NATIVE_WORDS {
         return Err("native function exceeds the validation capacity".into());
     }
@@ -409,6 +421,7 @@ pub(super) fn execute(
     parameters: Vec<Linear>,
     result: Ty,
     functions: &[Function],
+    lowering: Lowering,
 ) -> Check<Vec<Execution>> {
     let (instructions, index) = decode(text, range)?;
     let body = Body {
@@ -421,7 +434,7 @@ pub(super) fn execute(
         functions,
     };
     let input_words = parameters.len();
-    let initial = Machine::entry(path, parameters.into_iter().map(Value::Word).collect());
+    let initial = Machine::entry(lowering, path, parameters.into_iter().map(Value::Word).collect());
     let mut active = vec![(0, initial)];
     let mut outcomes = Vec::new();
     let mut budget = Budget(MAX_STEPS);
@@ -741,6 +754,41 @@ pub(super) fn advance(
             }
             _ => return Err("unsupported native shift".into()),
         },
+        // A mask of low ones keeps the low bits of a word.
+        Kind::Binary {
+            operation: Binary::And,
+            width: WORD,
+            destination: Place::Register(register),
+            source,
+        } => {
+            let mask = state.source(source)?;
+            let bits = (mask.constant + 1).trailing_zeros();
+            if !mask.terms.is_empty()
+                || mask.constant < 1
+                || mask.constant + 1 != 1 << bits
+                || bits >= u32::from(WORD)
+            {
+                return Err("native mask is not a constant of low ones".into());
+            }
+            let value = state.read(register)?;
+            for (path, low) in integer::low_word_paths(&state.path, &value, bits as u8, fresh)? {
+                let mut state = state.with_path(path);
+                state.flags = Some(Flags::Logic(low.clone()));
+                state.write(register, Value::Word(low))?;
+                states.push((pc + 1, state));
+            }
+        }
+        Kind::Exchange {
+            width: WORD,
+            left,
+            right: Place::Register(right),
+        } => {
+            if [left, right].iter().any(|&register| register == RSP || register == RBP) {
+                return Err("native exchange moves a frame register".into());
+            }
+            state.registers.swap(usize::from(left), usize::from(right));
+            states.push((pc + 1, state));
+        }
         Kind::SignExtendAccumulator => {
             let value = state.read(RAX)?;
             for (relation, high) in [(Relation::Lt, 0), (Relation::Ge, modulus(WORD) - 1)] {

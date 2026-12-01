@@ -15,12 +15,13 @@ use std::{
 };
 
 use crate::{
+    macho_amd64::Lowering,
     amd64_decode::{
         Binary, Count, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDI, RDX, RSI, RSP, Shift,
         Source, Unary,
     },
     darwin_amd64::Adapter,
-    ir::{Program, Ty},
+    ir::{ExprKind, Program, Ty},
     native_validate::{Linear, Register},
 };
 
@@ -39,8 +40,88 @@ const STEPS: usize = 64 * MAX_STEPS;
 const SLOT: i64 = 16;
 const STACK_PAGE: i64 = 4096;
 const RESULT_REGISTERS: [u8; 8] = [RAX, RDX, RCX, RSI, RDI, 8, 9, 10];
+// The bootstrap returns at most this many words in the leading registers. A
+// wider result goes through a destination pointer that precedes its argument
+// array, and every word of either occupies eight bytes in ascending order.
+const BOOTSTRAP_RESULT_WORDS: usize = 5;
+// The bootstrap keeps a borrowed literal's bytes in the text. Each is a
+// read-only region at its text offset from this base, far beneath the stack.
+const LITERAL_BASE: i64 = -(1 << 48);
+const LITERAL_ALLOCATION: usize = usize::MAX - 3;
 const INDIRECT_DESTINATION: u8 = 11;
 const INDIRECT_EXTENT: u8 = 10;
+
+/// The inline arrays of each aggregate, by its type and the tag of the
+/// constructor, as the word offset and word extent of each array.
+///
+/// The typed core lays a value's words out as the self-hosted lowering stores
+/// them, first word highest, so an inline array's bytes ascend against its
+/// word order. The bootstrap stores the first word lowest, so the words of
+/// an inline array are the only ones whose order differs within a value.
+#[derive(Default)]
+struct InlineArrays {
+    spans: BTreeMap<(usize, Option<u64>), BTreeSet<(usize, usize)>>,
+    // Each aggregate field of a constructor, which carries its own arrays.
+    nested: BTreeMap<(usize, Option<u64>), BTreeSet<(usize, usize)>>,
+}
+
+impl InlineArrays {
+    fn of(program: &Program) -> Self {
+        let mut arrays = Self::default();
+        for function in &program.functions {
+            crate::verify_image::visit_expressions(&function.body, |expression| {
+                let (ExprKind::Pack { tag, fields }, Ty::Aggregate { id, .. }) =
+                    (&expression.kind, expression.ty)
+                else {
+                    return;
+                };
+                for (offset, field) in fields {
+                    match field.ty {
+                        Ty::Array { .. } => {
+                            if let Some(words) = field.ty.record_field_words() {
+                                arrays.spans.entry((id, *tag)).or_default().insert((*offset, words));
+                            }
+                        }
+                        Ty::Aggregate { id: inner, .. } => {
+                            arrays.nested.entry((id, *tag)).or_default().insert((*offset, inner));
+                        }
+                        _ => {}
+                    }
+                }
+            });
+        }
+        arrays
+    }
+
+    fn tagged(&self, id: usize) -> bool {
+        self.spans
+            .keys()
+            .chain(self.nested.keys())
+            .any(|&(aggregate, tag)| aggregate == id && tag.is_some())
+    }
+
+    // Reverse the words of each inline array of a value in place.
+    fn reorder(&self, id: usize, words: &[u64], base: usize, order: &mut [usize], depth: usize) -> Check<()> {
+        if depth > 8 {
+            return Err("native aggregate nests inline arrays beyond the checker capacity".into());
+        }
+        let tag = if self.tagged(id) {
+            Some(*words.get(base).ok_or("native aggregate lacks its tag word")?)
+        } else {
+            None
+        };
+        for &(offset, extent) in self.spans.get(&(id, tag)).into_iter().flatten() {
+            order
+                .get_mut(base + offset..base + offset + extent)
+                .ok_or("native inline array exceeds its aggregate")?
+                .reverse();
+        }
+        for &(offset, inner) in self.nested.get(&(id, tag)).into_iter().flatten() {
+            self.reorder(inner, words, base + offset, order, depth + 1)?;
+        }
+        Ok(())
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct Flags {
@@ -102,6 +183,9 @@ struct Frame {
     incoming: BTreeMap<i64, Register>,
     incoming_range: Range<i64>,
     result: Option<Range<i64>>,
+    // The bootstrap packs a byte array local, so its later frame cells need
+    // not be aligned. The byte-addressed stack model admits either.
+    packed: bool,
 }
 
 impl Frame {
@@ -119,6 +203,7 @@ impl Frame {
             incoming: BTreeMap::new(),
             incoming_range: base..base,
             result: None,
+            packed: false,
         }
     }
 
@@ -228,7 +313,9 @@ impl Frame {
             || heap
                 .values()
                 .any(|allocation| allocation.typed && contains(&allocation.range, &range));
-        let aligned = width > 8 || address.rem_euclid(width) == 0;
+        let aligned = width > 8
+            || address.rem_euclid(width) == 0
+            || self.packed && address < HEAP_BASE;
         if !allowed || !aligned || !supported_width {
             return Err("native access exceeds its aligned stack or borrow permissions".into());
         }
@@ -277,6 +364,7 @@ struct Function {
 }
 
 struct Interpreter<'a> {
+    text: &'a [u8],
     program: &'a Program,
     functions: BTreeMap<usize, Function>,
     executed: BTreeSet<usize>,
@@ -284,6 +372,8 @@ struct Interpreter<'a> {
     allocations: BTreeMap<usize, Allocation>,
     heap: BTreeMap<usize, Allocation>,
     budget: usize,
+    lowering: Lowering,
+    arrays: InlineArrays,
 }
 
 pub(super) fn execute(
@@ -293,12 +383,13 @@ pub(super) fn execute(
     calls: &BTreeMap<usize, Vec<LinkedCall>>,
     adapters: &BTreeMap<usize, &'static Adapter>,
     expected: &Call,
+    lowering: Lowering,
 ) -> Check<BTreeSet<usize>> {
     let mut functions = BTreeMap::new();
     for (&id, range) in ranges {
         let sites = calls.get(&id).ok_or("missing checked native call sites")?;
         let name = &program.functions[id].name;
-        let instructions = crate::verify_image::amd64::decode_function(text, range)
+        let instructions = crate::verify_image::amd64::decode_body(text, range)
             .map_err(|error| format!("linked execution of {name}: {error}"))?;
         let index = instructions
             .iter()
@@ -324,6 +415,7 @@ pub(super) fn execute(
         );
     }
     let mut native = Interpreter {
+        text,
         program,
         functions,
         executed: BTreeSet::new(),
@@ -331,6 +423,11 @@ pub(super) fn execute(
         allocations: BTreeMap::new(),
         heap: BTreeMap::new(),
         budget: STEPS,
+        lowering,
+        arrays: match lowering {
+            Lowering::SelfHosted => InlineArrays::default(),
+            Lowering::Bootstrap => InlineArrays::of(program),
+        },
     };
     let root = native.enter(Frame::new(0, 0, vec![]))?;
     native.run_frame(root, expected)?;
@@ -341,7 +438,8 @@ pub(super) fn execute(
 }
 
 impl Interpreter<'_> {
-    fn enter(&mut self, frame: Frame) -> Check<Frame> {
+    fn enter(&mut self, mut frame: Frame) -> Check<Frame> {
+        frame.packed = self.lowering == Lowering::Bootstrap;
         self.stack.write(frame.base - 8, 8, Register::ReturnAddress)?;
         Ok(frame)
     }
@@ -414,8 +512,11 @@ impl Interpreter<'_> {
                     };
                     let values = match outcome {
                         Outcome::Words(words) => {
-                            let actual = (0..words.len())
-                                .map(|word| {
+                            let result = self.program.functions[expected.function].result;
+                            let order = self.word_order(result, words)?;
+                            let actual = order
+                                .iter()
+                                .map(|&word| {
                                     scalar_word(self.result_word(&frame, word, words.len())?)
                                 })
                                 .collect::<Check<Vec<_>>>()?;
@@ -425,7 +526,12 @@ impl Interpreter<'_> {
                                     self.program.functions[expected.function].name,
                                 ));
                             }
-                            actual.into_iter().map(scalar).collect()
+                            // The caller receives the words in native order.
+                            let mut native = vec![Register::Uninitialized; actual.len()];
+                            for (value, &at) in actual.into_iter().zip(&order) {
+                                native[at] = scalar(value);
+                            }
+                            native
                         }
                         Outcome::Region(region) => self
                             .region_pair(
@@ -443,6 +549,37 @@ impl Interpreter<'_> {
                 }
                 Kind::Trap => break None,
                 Kind::Nop(_) => {}
+                // The address of a literal, which the next jump passes over.
+                Kind::LoadCodeAddress { destination, target }
+                    if self.lowering == Lowering::Bootstrap =>
+                {
+                    let end = match function.instructions.get(pc) {
+                        Some(&(jump, Instruction { kind: Kind::Jump(resume), length }))
+                            if jump + length == target && resume >= target =>
+                        {
+                            resume
+                        }
+                        _ => {
+                            return Err(
+                                "closed native execution does not admit a callback thunk".into()
+                            );
+                        }
+                    };
+                    let address = LITERAL_BASE + target as i64;
+                    let bytes = self.text.get(target..end).ok_or("native literal leaves the text")?;
+                    for (offset, &byte) in bytes.iter().enumerate() {
+                        self.stack.bytes.insert(address + offset as i64, byte);
+                    }
+                    let permission = frame.borrows.len();
+                    frame.borrows.push(Permission {
+                        allocation: LITERAL_ALLOCATION,
+                        range: address..address + bytes.len() as i64,
+                        mutable: false,
+                        read: true,
+                        write: false,
+                    });
+                    self.write(&mut frame, destination, Register::BorrowedPointer { address, permission })?;
+                }
                 _ => self.instruction(&mut frame, instruction, &mut events)?,
             }
         };
@@ -477,20 +614,80 @@ impl Interpreter<'_> {
     // A result word at a return, in its register or its indirect slot.
     fn result_word(&self, frame: &Frame, word: usize, words: usize) -> Check<Register> {
         match &frame.result {
-            Some(result) => self
-                .stack
-                .read(result.start + SLOT * (words - word - 1) as i64, 8),
+            Some(result) => self.stack.read(result.start + self.word_offset(word, words), 8),
             None => frame.read(
-                *RESULT_REGISTERS
+                *self
+                    .result_registers()
                     .get(word)
                     .ok_or("native result exceeds its registers")?,
             ),
         }
     }
 
+    // The typed core images a record with its first word highest, as the
+    // self-hosted lowering stores it. The bootstrap stores the first lowest,
+    // with the words of each inline array ascending.
+    fn typed_image(&self, ty: Ty, bytes: Vec<u8>, typed: &[u8]) -> Check<Vec<u8>> {
+        if self.lowering != Lowering::Bootstrap || !matches!(ty, Ty::RecordRef { .. }) {
+            return Ok(bytes);
+        }
+        let word = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().unwrap());
+        if bytes.len() % 8 != 0 || typed.len() != bytes.len() {
+            return Err("native record image is not word-aligned".into());
+        }
+        // The typed image holds the last word first.
+        let expected: Vec<_> = typed.chunks(8).rev().map(word).collect();
+        let native: Vec<_> = bytes.chunks(8).map(word).collect();
+        let order = self.word_order(ty, &expected)?;
+        Ok(order
+            .iter()
+            .rev()
+            .flat_map(|&at| native[at].to_le_bytes())
+            .collect())
+    }
+
+    // Where the bootstrap stores each word of a typed value, by its index
+    // among the value's words. The self-hosted lowering keeps the typed order.
+    fn word_order(&self, ty: Ty, typed: &[u64]) -> Check<Vec<usize>> {
+        let mut order: Vec<_> = (0..typed.len()).collect();
+        if self.lowering == Lowering::Bootstrap
+            && let Ty::Aggregate { id, .. } | Ty::RecordRef { id, .. } = ty
+        {
+            self.arrays.reorder(id, typed, 0, &mut order, 0)?;
+        }
+        Ok(order)
+    }
+
+    fn result_registers(&self) -> &'static [u8] {
+        match self.lowering {
+            Lowering::SelfHosted => &RESULT_REGISTERS,
+            Lowering::Bootstrap => &RESULT_REGISTERS[..BOOTSTRAP_RESULT_WORDS],
+        }
+    }
+
+    // The offset of a word of an argument or result array from its start.
+    fn word_offset(&self, word: usize, words: usize) -> i64 {
+        match self.lowering {
+            Lowering::SelfHosted => SLOT * (words - word - 1) as i64,
+            Lowering::Bootstrap => 8 * word as i64,
+        }
+    }
+
+    fn array_extent(&self, words: usize) -> i64 {
+        match self.lowering {
+            Lowering::SelfHosted => SLOT * words as i64,
+            Lowering::Bootstrap => 8 * words as i64,
+        }
+    }
+
     // An argument word of the call that the frame is about to make.
     fn call_word(&self, frame: &Frame, word: usize, words: usize, results: i64) -> Check<Register> {
-        let at = frame.base + frame.sp()? + results + SLOT * (words - word - 1) as i64;
+        // The bootstrap's destination pointer precedes its argument array.
+        let preceding = match self.lowering {
+            Lowering::SelfHosted => results,
+            Lowering::Bootstrap => 8 * i64::from(results != 0),
+        };
+        let at = frame.base + frame.sp()? + preceding + self.word_offset(word, words);
         if !contains(&frame.stack_range()?, &(at..at + 8)) {
             return Err("native stack argument exceeds the caller's live stack".into());
         }
@@ -507,8 +704,8 @@ impl Interpreter<'_> {
             .map(|ty| ty.words())
             .sum();
         let result_words = callee.result.words();
-        let results = if result_words > RESULT_REGISTERS.len() {
-            SLOT * result_words as i64
+        let results = if result_words > self.result_registers().len() {
+            self.array_extent(result_words)
         } else {
             0
         };
@@ -538,16 +735,19 @@ impl Interpreter<'_> {
             let first = arguments.len();
             match argument {
                 Argument::Words(expected) => {
-                    for &expected in expected {
-                        let actual = scalar_word(word(self, arguments.len())?)?;
+                    let order = self.word_order(ty, expected)?;
+                    let mut native = vec![Register::Uninitialized; expected.len()];
+                    for (&expected, &at) in expected.iter().zip(&order) {
+                        let actual = scalar_word(word(self, first + at)?)?;
                         if actual != expected {
                             return Err(format!(
                                 "native call to {} passes different argument words",
                                 callee.name
                             ));
                         }
-                        arguments.push(scalar(actual));
+                        native[at] = scalar(actual);
                     }
+                    arguments.extend(native);
                 }
                 Argument::Borrow(borrow) => {
                     if storage.contains(&borrow.place.allocation) {
@@ -615,16 +815,19 @@ impl Interpreter<'_> {
         let child = self.enter_call(caller, expected.serial, arguments, borrows.clone(), results)?;
         let indirect = child.result.is_some();
         let result = self.run_frame(child, expected)?;
-        for (borrow, native) in expected
+        for ((borrow, &ty), native) in expected
             .args
             .iter()
-            .filter_map(|arg| match arg {
-                Argument::Borrow(borrow) => Some(borrow),
+            .zip(&callee.locals)
+            .filter_map(|(arg, ty)| match arg {
+                Argument::Borrow(borrow) => Some((borrow, ty)),
                 _ => None,
             })
             .zip(borrows)
         {
-            if self.stack.read_bytes(native.range)? != borrow.after {
+            if self.typed_image(ty, self.stack.read_bytes(native.range)?, &borrow.after)?
+                != borrow.after
+            {
                 return Err(format!(
                     "native {} leaves different borrowed memory",
                     callee.name
@@ -642,7 +845,7 @@ impl Interpreter<'_> {
         }
         finish_call(caller);
         if !indirect {
-            for (register, value) in RESULT_REGISTERS.into_iter().zip(result) {
+            for (&register, value) in self.result_registers().iter().zip(result) {
                 caller.registers[usize::from(register)] = value;
             }
         }
@@ -660,33 +863,81 @@ impl Interpreter<'_> {
         let base = caller.base + caller.sp()?;
         let mut child = Frame::new(serial, base, borrows);
         // The callee reads its argument words with its own permissions.
-        let words = arguments.len() as i64;
-        child.incoming_range = base + results..base + results + SLOT * words;
+        let extent = self.array_extent(arguments.len());
+        let first = match self.lowering {
+            Lowering::SelfHosted => base + results,
+            Lowering::Bootstrap => base + 8 * i64::from(results != 0),
+        };
+        child.incoming_range = first..first + extent;
+        let words = arguments.len();
         for (word, value) in arguments.into_iter().enumerate() {
             child
                 .incoming
-                .insert(child.incoming_range.end - SLOT * (word as i64 + 1), value);
+                .insert(first + self.word_offset(word, words), value);
         }
         if self.overlaps_live_allocation(&child.incoming_range) {
             return Err("native incoming argument words overlap live borrowed storage".into());
         }
         if results != 0 {
-            if !matches!(caller.read(INDIRECT_DESTINATION)?, Register::Address(at) if at == caller.sp()?)
-                || caller.number(INDIRECT_EXTENT)? != results as u64
-            {
-                return Err("native indirect result lacks its caller stack destination".into());
-            }
-            let result = base..base + results;
-            if !contains(&caller.stack_range()?, &result) || self.overlaps_live_allocation(&result)
+            let result = match self.lowering {
+                Lowering::SelfHosted => {
+                    if !matches!(caller.read(INDIRECT_DESTINATION)?, Register::Address(at) if at == caller.sp()?)
+                        || caller.number(INDIRECT_EXTENT)? != results as u64
+                    {
+                        return Err(
+                            "native indirect result lacks its caller stack destination".into()
+                        );
+                    }
+                    base..base + results
+                }
+                Lowering::Bootstrap => {
+                    // The destination is caller stack above the call's words,
+                    // or the caller's own destination when it forwards one.
+                    let start = match self.stack.read(base, 8)? {
+                        Register::Address(at) => caller.base + at,
+                        Register::BorrowedPointer { address, permission }
+                            if caller.borrows.get(permission).is_some_and(|granted| {
+                                granted.allocation == RESULT_ALLOCATION
+                                    && granted.range == (address..address + results)
+                            }) =>
+                        {
+                            address
+                        }
+                        _ => {
+                            return Err(
+                                "native indirect result lacks its caller stack destination".into()
+                            );
+                        }
+                    };
+                    let result = start..start + results;
+                    if overlaps(&result, &(base..child.incoming_range.end)) {
+                        return Err("native indirect result overlaps its call's words".into());
+                    }
+                    result
+                }
+            };
+            let forwarded = caller.result.as_ref() == Some(&result);
+            if !forwarded
+                && (!contains(&caller.stack_range()?, &result)
+                    || self.overlaps_live_allocation(&result))
             {
                 return Err("native indirect result overlaps live storage".into());
             }
             self.stack.discard(result.start, result.end);
-            child.registers[usize::from(INDIRECT_DESTINATION)] = Register::BorrowedPointer {
-                address: base,
+            let pointer = Register::BorrowedPointer {
+                address: result.start,
                 permission: child.borrows.len(),
             };
-            child.registers[usize::from(INDIRECT_EXTENT)] = scalar(results as u64);
+            match self.lowering {
+                Lowering::SelfHosted => {
+                    child.registers[usize::from(INDIRECT_DESTINATION)] = pointer;
+                    child.registers[usize::from(INDIRECT_EXTENT)] = scalar(results as u64);
+                }
+                Lowering::Bootstrap => {
+                    child.incoming.insert(base, pointer);
+                    child.incoming_range.start = base;
+                }
+            }
             child.borrows.push(Permission {
                 allocation: RESULT_ALLOCATION,
                 range: result.clone(),
@@ -784,14 +1035,18 @@ impl Interpreter<'_> {
     // an extent in RDI to a base in RAX and that extent in RDX, or zero in
     // both for an empty, oversized, or declined request. `memory_unmap`
     // releases a base in RDI with a nonzero extent in RSI. Only a request
-    // that reaches the OS is a host event of the typed core.
+    // that reaches the OS is a host event of the typed core. The bootstrap
+    // reaches `runtime_map` and `runtime_unmap`, which take the same
+    // arguments, align the stack themselves, and preserve every register
+    // except RAX, RCX, R11, and the extent that a mapping returns in RDX.
     fn host(
         &mut self,
         frame: &mut Frame,
         adapter: &'static Adapter,
         events: &mut Events<'_>,
     ) -> Check<()> {
-        if frame.sp()? % 16 != 0 {
+        let runtime = matches!(adapter.name, "runtime_map" | "runtime_unmap");
+        if !runtime && frame.sp()? % 16 != 0 {
             return Err("native heap call has a misaligned stack".into());
         }
         let mut event = |required: bool| -> Check<Option<&HostEvent>> {
@@ -804,7 +1059,7 @@ impl Interpreter<'_> {
             }
         };
         let results = match adapter.name {
-            "memory_map" => {
+            "memory_map" | "runtime_map" => {
                 let size = frame.number(RDI)?;
                 match event(size != 0 && size <= i64::MAX as u64)? {
                     None => vec![scalar(0), scalar(0)],
@@ -856,7 +1111,7 @@ impl Interpreter<'_> {
                     }
                 }
             }
-            "memory_unmap" => {
+            "memory_unmap" | "runtime_unmap" => {
                 let size = frame.number(RSI)?;
                 match event(size != 0)? {
                     None => {}
@@ -880,12 +1135,20 @@ impl Interpreter<'_> {
                         );
                     }
                 }
-                vec![]
+                if runtime { vec![scalar(0)] } else { vec![] }
             }
             _ => return Err("closed heap verification admits the mapping adapters".into()),
         };
-        finish_call(frame);
-        for (register, value) in RESULT_REGISTERS.into_iter().zip(results) {
+        if runtime {
+            for register in [RAX, RCX, 11] {
+                frame.registers[usize::from(register)] = Register::Uninitialized;
+            }
+            frame.flags = Flags::default();
+            frame.forward = false;
+        } else {
+            finish_call(frame);
+        }
+        for (&register, value) in self.result_registers().iter().zip(results) {
             frame.registers[usize::from(register)] = value;
         }
         Ok(())
@@ -934,12 +1197,20 @@ impl Interpreter<'_> {
                 pointer
             }
             Ty::RecordRef { words, .. } => {
-                if width != i64::from(words) * 8 || width < 8 || pointer.rem_euclid(8) != 0 {
+                // Only the self-hosted lowering aligns every stack record.
+                let aligned = pointer.rem_euclid(8) == 0
+                    || self.lowering == Lowering::Bootstrap && pointer < HEAP_BASE;
+                if width != i64::from(words) * 8 || width < 8 || !aligned {
                     return Err("native record pointer differs from its aligned C1 layout".into());
                 }
-                pointer
-                    .checked_sub(width - 8)
-                    .ok_or("native record extent overflows")?
+                // A self-hosted record reference names its first word, which
+                // is its highest. The bootstrap's names its lowest.
+                match self.lowering {
+                    Lowering::SelfHosted => pointer
+                        .checked_sub(width - 8)
+                        .ok_or("native record extent overflows")?,
+                    Lowering::Bootstrap => pointer,
+                }
             }
             _ => return Err("native borrow layout is outside the checked C1 ABI".into()),
         };
@@ -948,9 +1219,15 @@ impl Interpreter<'_> {
             .ok_or("native borrow extent overflows")?;
         let range = start..end;
         let stack_range = caller.stack_range()?;
+        // A literal in the text is its caller's own read-only source storage.
+        let literal = parent_permission
+            .and_then(|parent| caller.borrows.get(parent))
+            .filter(|parent| parent.allocation == LITERAL_ALLOCATION)
+            .map(|parent| parent.range.clone());
         if let Some(parent_permission) = parent_permission {
             let allowed = caller.borrows.get(parent_permission).is_some_and(|parent| {
-                parent.allocation == borrow.place.allocation
+                (parent.allocation == borrow.place.allocation
+                    || literal.is_some() && borrow.place.owner == caller.serial)
                     && contains(&parent.range, &range)
                     && (!borrow.place.mutable || parent.mutable)
                     && (!read || parent.read)
@@ -992,8 +1269,11 @@ impl Interpreter<'_> {
                 return Err("native borrow changed the identity of its source allocation".into());
             }
         } else {
-            if parent_permission.is_some()
-                || !contains(&stack_range, &storage)
+            let within = match &literal {
+                Some(literal) => contains(literal, &storage),
+                None => parent_permission.is_none() && contains(&stack_range, &storage),
+            };
+            if !within
                 || self
                     .allocations
                     .values()
@@ -1010,7 +1290,9 @@ impl Interpreter<'_> {
                 },
             );
         }
-        if self.stack.read_bytes(range.clone())? != borrow.before {
+        if self.typed_image(ty, self.stack.read_bytes(range.clone())?, &borrow.before)?
+            != borrow.before
+        {
             return Err("native borrowed bytes differ from the typed core at call entry".into());
         }
         if write && !borrow.place.mutable {
@@ -1508,7 +1790,7 @@ impl Interpreter<'_> {
                 }
                 self.write(frame, RCX, scalar(0))
             }
-            Kind::LoadCodeAddress { .. } | Kind::CallRegister(_) => {
+            Kind::LoadCodeAddress { .. } | Kind::CallRegister(_) | Kind::CallMemory(_) => {
                 Err("closed native execution does not admit a callback thunk".into())
             }
             Kind::Call(_)

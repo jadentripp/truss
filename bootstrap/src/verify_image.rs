@@ -47,15 +47,53 @@ pub(crate) enum BodyTarget {
 
 type NormalizedBody = (Vec<u8>, Vec<(usize, BodyTarget)>);
 
-enum CallSite {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum CallSite {
     Call(Callee, Option<u64>),
     ChannelAllocate(Element),
     ChannelReclaim(Ty),
     InlineChannel(InlineChannel),
 }
 
+impl CallSite {
+    /// The site of a call. A constant second argument selects among the
+    /// lowerings of some host operations.
+    pub(crate) fn call(callee: Callee, args: &[Expr]) -> Self {
+        let amount = match args {
+            [
+                _,
+                Expr {
+                    ty: Ty::Unsigned(64),
+                    kind: ExprKind::Number(amount),
+                    ..
+                },
+            ] => Some(*amount),
+            _ => None,
+        };
+        Self::Call(callee, amount)
+    }
+
+    /// The site of a channel operation.
+    pub(crate) fn channel(operation: &ChannelOperation) -> Self {
+        match operation {
+            ChannelOperation::Allocate { element, .. } => Self::ChannelAllocate(*element),
+            ChannelOperation::CloseReceiver(receiver) => Self::ChannelReclaim(receiver.ty),
+            ChannelOperation::CloseSender(_) => Self::InlineChannel(InlineChannel::CloseSender),
+            ChannelOperation::Send { element, .. } => {
+                Self::InlineChannel(InlineChannel::Send(*element))
+            }
+            ChannelOperation::Receive { element, .. } => {
+                Self::InlineChannel(InlineChannel::Receive(*element))
+            }
+            ChannelOperation::RequestClose { .. } => {
+                Self::InlineChannel(InlineChannel::RequestClose)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum InlineChannel {
+pub(crate) enum InlineChannel {
     Send(Element),
     Receive(Element),
     RequestClose,
@@ -624,6 +662,11 @@ fn block_calls(block: &Block, calls: &mut Vec<CallSite>) {
     walk_code(block, |site| calls.push(site), |_| {});
 }
 
+/// Visit every expression of a block.
+pub(crate) fn visit_expressions(block: &Block, visit: impl FnMut(&Expr)) {
+    walk_code(block, |_| {}, visit);
+}
+
 pub(crate) fn arithmetic_source_spans(function: &Function) -> BTreeSet<(u32, u32)> {
     let mut spans = BTreeSet::new();
     walk_code(
@@ -681,54 +724,23 @@ fn walk_code(block: &Block, mut call: impl FnMut(CallSite), mut visit: impl FnMu
             },
             CallWork::Expression(expression) => match &expression.kind {
                 ExprKind::Call { callee, args } => {
-                    let amount = match args.as_slice() {
-                        [
-                            _,
-                            Expr {
-                                ty: Ty::Unsigned(64),
-                                kind: ExprKind::Number(amount),
-                                ..
-                            },
-                        ] => Some(*amount),
-                        _ => None,
-                    };
-                    pending.push(CallWork::Emit(CallSite::Call(*callee, amount)));
+                    pending.push(CallWork::Emit(CallSite::call(*callee, args)));
                     pending.extend(args.iter().rev().map(CallWork::Expression));
                 }
-                ExprKind::Channel(operation) => match operation {
-                    ChannelOperation::Allocate {
-                        capacity, element, ..
-                    } => {
-                        pending.push(CallWork::Emit(CallSite::ChannelAllocate(*element)));
-                        pending.push(CallWork::Expression(capacity));
+                ExprKind::Channel(operation) => {
+                    pending.push(CallWork::Emit(CallSite::channel(operation)));
+                    match operation {
+                        ChannelOperation::Allocate { capacity, .. } => {
+                            pending.push(CallWork::Expression(capacity));
+                        }
+                        ChannelOperation::CloseReceiver(value)
+                        | ChannelOperation::CloseSender(value)
+                        | ChannelOperation::Send { value, .. } => {
+                            pending.push(CallWork::Expression(value));
+                        }
+                        ChannelOperation::Receive { .. } | ChannelOperation::RequestClose { .. } => {}
                     }
-                    ChannelOperation::CloseReceiver(receiver) => {
-                        pending.push(CallWork::Emit(CallSite::ChannelReclaim(receiver.ty)));
-                        pending.push(CallWork::Expression(receiver));
-                    }
-                    ChannelOperation::CloseSender(value) => {
-                        pending.push(CallWork::Emit(CallSite::InlineChannel(
-                            InlineChannel::CloseSender,
-                        )));
-                        pending.push(CallWork::Expression(value));
-                    }
-                    ChannelOperation::Send { value, element, .. } => {
-                        pending.push(CallWork::Emit(CallSite::InlineChannel(
-                            InlineChannel::Send(*element),
-                        )));
-                        pending.push(CallWork::Expression(value));
-                    }
-                    ChannelOperation::Receive { element, .. } => {
-                        pending.push(CallWork::Emit(CallSite::InlineChannel(
-                            InlineChannel::Receive(*element),
-                        )));
-                    }
-                    ChannelOperation::RequestClose { .. } => {
-                        pending.push(CallWork::Emit(CallSite::InlineChannel(
-                            InlineChannel::RequestClose,
-                        )));
-                    }
-                },
+                }
                 ExprKind::AllocateStorage { capacity, .. } => {
                     pending.push(CallWork::Emit(CallSite::Call(
                         Callee::External(Import::MemoryMap),

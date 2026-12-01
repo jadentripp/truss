@@ -280,6 +280,8 @@ truss build --offline --locked "$package" -o "$image"
 truss-bootstrap verify --target x86_64-apple-darwin "$package" --host --image "$image"
 ```
 
+The scope options apply to a bootstrap image as well. The verifier regenerates the image first and then checks the selected scope against the bootstrap's lowering. Without a scope option, a bootstrap image gets the complete regeneration check.
+
 ### GNU/Linux
 
 For a static ELF, pass the target and an image produced by `truss-bootstrap build`. The verifier regenerates the bootstrap's code from the pinned sources and checks the complete ELF image and its syscall thunks. This check depends on the bootstrap's lowering and the reported kernel premises. [Static ELF scope](../compiler/native-verification.md#linux-elf-verification)

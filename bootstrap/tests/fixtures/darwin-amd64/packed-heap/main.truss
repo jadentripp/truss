@@ -1,0 +1,34 @@
+record Workspace { head: UInt64, bytes: [UInt8; 24], tail: UInt64 }
+
+function stamp(bytes: &mutable Slice<UInt8>, first: UInt8, last: UInt8) -> ()
+    effects { write(bytes) } requires bytes.len == 24 terminates
+{
+    bytes[0] = first
+    bytes[23] = last
+}
+
+function start(first: UInt8, last: UInt8) -> Workspace {
+    let mutable state = Workspace { head: 7, bytes: [165; 24], tail: 9 }
+    stamp(&mutable state.bytes, first, last)
+    state
+}
+
+function carry(state: Workspace) -> Workspace { state }
+
+function ends(state: &Workspace) -> Bool effects { read(state) } terminates {
+    state.head == 7 and state.tail == 9 and state.bytes[0] == 13 and state.bytes[23] == 201
+}
+
+function second(values: &Slice<UInt8>) -> UInt8 effects { read(values) } requires values.len == 2 terminates {
+    if values[0] == 20 { values[1] } else { 0 }
+}
+
+function main() -> UInt8 effects { host_io } {
+    let flag: [UInt8; 1] = [0; 1]
+    let owner = match allocate<UInt8>(4) { Success(owner) => owner, Error(_) => { return 0 }, }
+    let state = carry(start(13, 201))
+    let chosen = second(&[20, 22])
+    let correct = ends(&state) and chosen == 22 and flag[0] == 0
+    release_storage(owner)
+    if correct { 0 } else { 3 }
+}

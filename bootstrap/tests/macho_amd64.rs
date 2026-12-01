@@ -47,7 +47,9 @@ impl Fixture {
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
             "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" | "scalar-calls"
-            | "cyclic-probe" | "byte-fold" => fixtures.join("darwin-amd64").join(name),
+            | "cyclic-probe" | "byte-fold" | "packed-heap" => {
+                fixtures.join("darwin-amd64").join(name)
+            }
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
             _ => fixtures.join("linux-amd64").join(name),
         };
@@ -1555,4 +1557,145 @@ fn amd64_macos_self_hosted_loops_match_their_models_by_cutpoint_induction() {
     wrapped[last + 2] = 1;
     let error = function_claim(&probe, &wrapped, "bump").unwrap_err();
     assert!(error.contains("linked cyclic record probe differs from bump"), "{error}");
+}
+
+// Build a locked fixture with the bootstrap and run it.
+fn bootstrap_build(package: &Path, name: &str) -> Vec<u8> {
+    let path = package.join("bootstrap.macho");
+    success(truss("build", package).arg("--offline").arg("-o").arg(&path));
+    assert_eq!(Command::new(&path).status().unwrap().code(), Some(0), "{name}");
+    fs::read(path).unwrap()
+}
+
+fn scope_report(package: &Path, image: &[u8], scope: &[&str]) -> String {
+    let result = verify_scope(package, image, scope);
+    assert!(result.status.success(), "{scope:?}: {}", String::from_utf8_lossy(&result.stderr));
+    String::from_utf8(result.stdout).unwrap()
+}
+
+// A scoped check regenerates a bootstrap image and then validates the
+// bootstrap's own lowering: its argument array, five value registers,
+// packed frame cells, ascending records, and literals in the text.
+#[test]
+fn amd64_macos_bootstrap_images_verify_in_every_scope() {
+    let fixture = Fixture::new();
+
+    let heap = fixture.package("closed-heap");
+    let image = bootstrap_build(&heap, "closed-heap");
+    let report = scope_report(&heap, &image, &["--heap"]);
+    for line in [
+        "verified 4 closed linked heap scenarios",
+        "scenario all allocations succeed, 3 mapped, 3 released, exit 0",
+        "checked 8 typed heap element accesses",
+    ] {
+        assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
+    }
+    let report = scope_report(&heap, &image, &["--host"]);
+    assert!(report.starts_with("verified 15 linked host ABI sites\n"), "{report}");
+    assert!(report.contains("scope regenerated site instructions"), "{report}");
+    let sites = reported_sites(&report);
+    assert_eq!(sites.len(), 15);
+    assert!(sites.iter().all(|&(function, at, adapter)| {
+        matches!(function, "make_bag" | "finish")
+            && matches!(adapter, "runtime_map" | "runtime_unmap")
+            && image[TEXT + at] == 0xe8
+    }));
+    // Regeneration rejects any other text before a scope reads it.
+    for scope in ["--heap", "--host"] {
+        reject_scope(&heap, &flipped(&image, TEXT + ENTRY + 20), &[scope], "changed amd64 program text");
+    }
+    reject_scope(
+        &heap,
+        &image,
+        &["--mutex"],
+        "mutex verification requires linked construction and update sites",
+    );
+
+    // A borrowed literal in the text, a record with an inline array as an
+    // argument, a result, and a borrow, and a frame with a one-byte local.
+    let packed = fixture.package("packed-heap");
+    let image = bootstrap_build(&packed, "packed-heap");
+    let report = scope_report(&packed, &image, &["--heap"]);
+    assert!(report.starts_with("verified 2 closed linked heap scenarios\n"), "{report}");
+    let literal = [0x48, 0x8d, 0x05, 5, 0, 0, 0, 0xe9]; // lea rax, [rip + 5]; jmp
+    assert!(image.windows(literal.len()).any(|window| window == literal));
+
+    let scalar = fixture.package("scalar-calls");
+    let image = bootstrap_build(&scalar, "scalar-calls");
+    for name in ["difference", "plus", "compose", "guarded", "main"] {
+        let report = function_claim(&scalar, &image, name).unwrap();
+        assert!(report.contains("zero-extended scalar arguments in its argument array"), "{report}");
+    }
+
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fill = fixture.0.join("clear-words");
+    fs::create_dir(&fill).unwrap();
+    for file in ["main.truss", "package.truss"] {
+        fs::copy(checkout.join("tests/fixtures/clear-words").join(file), fill.join(file)).unwrap();
+    }
+    success(truss("lock", &fill).arg("--offline"));
+    let image = bootstrap_build(&fill, "clear-words");
+    let report = function_claim(&fill, &image, "clear_words").unwrap();
+    assert!(report.contains("scope symbolic-length UInt64 slice fill"), "{report}");
+    assert!(report.contains("its length in its argument array"), "{report}");
+
+    let fold = fixture.package("byte-fold");
+    let image = bootstrap_build(&fold, "byte-fold");
+    let report = function_claim(&fold, &image, "fingerprint").unwrap();
+    assert!(report.contains("scope selected linked read-only byte fingerprint"), "{report}");
+
+    let probe = fixture.package("cyclic-probe");
+    let image = bootstrap_build(&probe, "cyclic-probe");
+    let report = function_claim(&probe, &image, "bump").unwrap();
+    assert!(report.contains("exact key/count reads and ordered key/count writes"), "{report}");
+
+    let mutex = fixture.0.join("mutex-callbacks");
+    fs::create_dir(&mutex).unwrap();
+    fs::copy(checkout.join("tests/fixtures/mutex-transactions.truss"), mutex.join("main.truss"))
+        .unwrap();
+    fs::write(mutex.join("package.truss"), "package \"mutex-callbacks\" {}").unwrap();
+    success(truss("lock", &mutex).arg("--offline"));
+    let image = bootstrap_build(&mutex, "mutex-callbacks");
+    let report = scope_report(&mutex, &image, &["--mutex"]);
+    for claim in [
+        "verified 4 linked mutex callbacks",
+        "mutex predicate ordered",
+        "mutex update increment",
+    ] {
+        assert!(report.contains(claim), "{claim}\n{report}");
+    }
+}
+
+// A probe built by the bootstrap transfers its scenarios to a bootstrap
+// image whose selected function has the same relocated instructions.
+#[test]
+fn amd64_macos_bootstrap_probe_transfers_to_identical_relocated_bodies() {
+    let fixture = Fixture::new();
+    let probe = fixture.package("closed-heap");
+    let probe_path = probe.join("probe.macho");
+    fs::write(&probe_path, bootstrap_build(&probe, "closed-heap")).unwrap();
+    let package = fixture.0.join("probe-target");
+    fs::create_dir(&package).unwrap();
+    let source = fs::read_to_string(probe.join("main.truss")).unwrap();
+    let changed = source.replacen("roundtrip(41, 19, initial)", "roundtrip(43, 19, initial)", 1);
+    assert_ne!(changed, source);
+    fs::write(package.join("main.truss"), changed).unwrap();
+    fs::write(package.join("package.truss"), "package \"probe-target\" {}").unwrap();
+    success(truss("lock", &package).arg("--offline"));
+    let image = bootstrap_build(&package, "probe-target");
+    let scope = [
+        "--function",
+        "roundtrip",
+        "--probe-package",
+        probe.to_str().unwrap(),
+        "--probe-image",
+        probe_path.to_str().unwrap(),
+    ];
+    let report = scope_report(&package, &image, &scope);
+    for line in [
+        "scope exact relocated instructions for the selected function and its complete reachable Truss callee set",
+        "probe verified 4 closed linked heap scenarios",
+    ] {
+        assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
+    }
 }

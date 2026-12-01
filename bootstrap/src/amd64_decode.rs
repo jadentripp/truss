@@ -94,6 +94,8 @@ pub(crate) enum Kind {
     Call(usize),
     /// A call through a register, which reaches a mutex predicate thunk.
     CallRegister(u8),
+    /// A call through a code address in memory.
+    CallMemory(Memory),
     Jump(usize),
     /// A conditional branch on the low four bits of its opcode.
     Branch { condition: u8, target: usize },
@@ -431,7 +433,7 @@ pub(crate) fn decode(text: &[u8], pc: usize) -> Check<Instruction> {
                 1 => Kind::Unary { operation: Unary::Decrement, width, operand },
                 2 if opcode == 0xff => match operand {
                     Place::Register(register) => Kind::CallRegister(register),
-                    Place::Memory(_) => return Err(unsupported()),
+                    Place::Memory(memory) => Kind::CallMemory(memory),
                 },
                 6 if opcode == 0xff => Kind::Push(Source::Place(operand)),
                 _ => return Err(unsupported()),
@@ -588,4 +590,10 @@ mod tests {
             pc += decode(text, pc).unwrap_or_else(|error| panic!("{error}")).length;
         }
     }
+}
+
+/// Whether control that reaches this offset traps at once. Text is immutable,
+/// so a branch to such an offset traps wherever the offset lies.
+pub(crate) fn traps_at(text: &[u8], at: usize) -> bool {
+    text.get(at..at.saturating_add(2)) == Some(&[0x0f, 0x0b])
 }

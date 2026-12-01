@@ -3,7 +3,7 @@
 //! Adapters from the private Truss ABI to the static Linux concurrency runtime.
 
 use super::{
-    CallTarget, Callee, Expr, Syscall, Ty, VALUE_REGISTERS, Writer, frame_prologue, indirect_type,
+    CallSite, CallTarget, Callee, Expr, Syscall, Ty, VALUE_REGISTERS, Writer, frame_prologue, indirect_type,
 };
 use crate::ir::{ChannelEnd, ChannelOperation, Element, MutexOperation};
 
@@ -27,6 +27,18 @@ pub(super) fn operation(callee: Callee) -> bool {
 
 impl Writer<'_> {
     pub(super) fn concurrent_call(
+        &mut self,
+        callee: Callee,
+        args: &[Expr],
+        result: Ty,
+        depth: usize,
+    ) -> Result<(), String> {
+        self.lower_concurrent_call(callee, args, result, depth)?;
+        self.site(CallSite::call(callee, args));
+        Ok(())
+    }
+
+    fn lower_concurrent_call(
         &mut self,
         callee: Callee,
         args: &[Expr],
@@ -313,6 +325,17 @@ impl Writer<'_> {
     }
 
     pub(super) fn channel(
+        &mut self,
+        operation: &ChannelOperation,
+        result: Ty,
+        depth: usize,
+    ) -> Result<(), String> {
+        self.lower_channel(operation, result, depth)?;
+        self.site(CallSite::channel(operation));
+        Ok(())
+    }
+
+    fn lower_channel(
         &mut self,
         operation: &ChannelOperation,
         result: Ty,
