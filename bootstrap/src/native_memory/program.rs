@@ -13,12 +13,15 @@ use std::{
 };
 
 use crate::{
+    darwin_amd64::Adapter,
     host::Import,
     ir::{Program, Ty},
     linked::PureImage,
     native_validate::{Check, LinkedCall},
 };
 
+#[path = "program/amd64.rs"]
+mod amd64;
 #[path = "program/machine.rs"]
 mod machine;
 #[path = "program/source.rs"]
@@ -149,6 +152,18 @@ pub fn verify_program(
     )
 }
 
+/// Validate a closed entry point of a self-hosted x86-64 macOS image.
+pub fn verify_program_amd64(
+    text: &[u8],
+    program: &Program,
+    ranges: &BTreeMap<usize, Range<usize>>,
+    calls: &BTreeMap<usize, Vec<LinkedCall>>,
+) -> Check<BTreeSet<usize>> {
+    check_entry(program)?;
+    let expected = source::execute(program, None)?;
+    amd64::execute(text, program, ranges, calls, &BTreeMap::new(), &expected.root)
+}
+
 pub struct HeapScenario {
     pub failed_request: Option<usize>,
     pub mappings: usize,
@@ -180,6 +195,29 @@ pub fn verify_heap(
     calls: &BTreeMap<usize, Vec<LinkedCall>>,
     imports: &BTreeMap<usize, Import>,
 ) -> Check<HeapExecution> {
+    heap_scenarios(program, |expected| {
+        machine::execute(image.text, program, ranges, calls, imports, expected)
+    })
+}
+
+/// Validate each mapping scenario of a self-hosted x86-64 macOS image, whose
+/// mapping calls reach the audited adapters at the given call offsets.
+pub fn verify_heap_amd64(
+    text: &[u8],
+    program: &Program,
+    ranges: &BTreeMap<usize, Range<usize>>,
+    calls: &BTreeMap<usize, Vec<LinkedCall>>,
+    adapters: &BTreeMap<usize, &'static Adapter>,
+) -> Check<HeapExecution> {
+    heap_scenarios(program, |expected| {
+        amd64::execute(text, program, ranges, calls, adapters, expected)
+    })
+}
+
+fn heap_scenarios(
+    program: &Program,
+    native: impl Fn(&Call) -> Check<BTreeSet<usize>>,
+) -> Check<HeapExecution> {
     check_entry(program)?;
     let baseline = source::execute(program, Some(MappingPlan::Succeed))?;
     if baseline.requests == 0 {
@@ -197,8 +235,7 @@ pub fn verify_heap(
             &execution
         };
         functions.extend(
-            machine::execute(image.text, program, ranges, calls, imports, &expected.root)
-                .map_err(|error| format!("heap scenario {request}: {error}"))?,
+            native(&expected.root).map_err(|error| format!("heap scenario {request}: {error}"))?,
         );
         let Some(Outcome::Words(exit)) = &expected.root.result else {
             return Err(format!("heap scenario {request} does not return from main"));

@@ -4,9 +4,15 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
+
+#[path = "support/compiler_package.rs"]
+mod compiler_package;
 
 const TARGET: &str = "x86_64-apple-darwin";
 const LOCK: &str = "package.x86_64-apple-darwin.lock";
@@ -40,7 +46,9 @@ impl Fixture {
         let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
         let fixtures = checkout.join("tests/fixtures");
         let source = match name {
-            "stdio" | "bytes-io" | "traps" => fixtures.join("darwin-amd64").join(name),
+            "stdio" | "bytes-io" | "traps" | "closed-calls" | "closed-heap" => {
+                fixtures.join("darwin-amd64").join(name)
+            }
             "regions" | "image-identity" => fixtures.join(format!("linux-{name}")),
             _ => fixtures.join("linux-amd64").join(name),
         };
@@ -515,4 +523,208 @@ fn amd64_macos_debug_traps_name_their_source_and_symbolize() {
     assert_eq!(run_with_input(&plain, &package, b"z").status.signal(), Some(4));
     let report = success(truss("symbolize", &package).arg("--image").arg(&plain));
     assert!(!String::from_utf8(report.stdout).unwrap().contains("arithmetic_traps"));
+}
+
+// The self-hosted compiler, which the bootstrap builds once from the checkout.
+fn stage_one(fixture: &Fixture) -> PathBuf {
+    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
+    let image = IMAGE.get_or_init(|| {
+        let fixture = Fixture::new();
+        let compiler = fixture.0.join("compiler");
+        compiler_package::copy_sources(&compiler);
+        let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        success(truss("lock", &compiler).env("TRUSS_LIBRARY_ROOT", &checkout).arg("--offline"));
+        fetch_fixture(&compiler);
+        let output = fixture.0.join("truss-c1");
+        success(truss("build", &compiler).arg("-o").arg(&output));
+        fs::read(output).unwrap()
+    });
+    let destination = fixture.0.join("truss-c1");
+    fs::write(&destination, image).unwrap();
+    success(Command::new("chmod").arg("755").arg(&destination));
+    destination
+}
+
+// Build a locked fixture with the self-hosted compiler and run it.
+fn self_hosted_image(fixture: &Fixture, name: &str) -> (PathBuf, Vec<u8>) {
+    let package = fixture.package(name);
+    let path = fixture.0.join(format!("{name}-native"));
+    success(
+        Command::new(stage_one(fixture))
+            .env("PATH", "/nonexistent")
+            .args(["build", "--target", TARGET])
+            .arg(&package)
+            .arg("-o")
+            .arg(&path),
+    );
+    assert_eq!(Command::new(&path).status().unwrap().code(), Some(0), "{name}");
+    let image = fs::read(&path).unwrap();
+    (package, image)
+}
+
+fn verify_scope(package: &Path, image: &[u8], scope: &[&str]) -> Output {
+    let path = package.join("checked.macho");
+    fs::write(&path, image).unwrap();
+    truss("verify", package)
+        .args(scope)
+        .arg("--image")
+        .arg(&path)
+        .output()
+        .unwrap()
+}
+
+fn reject_scope(package: &Path, image: &[u8], scope: &[&str], expected: &str) {
+    let result = verify_scope(package, image, scope);
+    let diagnostic = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success(), "accepted a change: {expected}");
+    assert!(diagnostic.contains(expected), "{expected}: {diagnostic}");
+}
+
+// The file range of a function that a verification report names.
+fn reported_function(report: &str, name: &str) -> std::ops::Range<usize> {
+    let line = report
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("function {name} at __text+")))
+        .unwrap();
+    let (start, end) = line.split_once("..").unwrap();
+    let offset = |text: &str| usize::from_str_radix(text.trim_start_matches("0x"), 16).unwrap();
+    TEXT + offset(start)..TEXT + offset(end)
+}
+
+// Replace the first occurrence of an instruction sequence in a function.
+fn replace_in(image: &[u8], function: std::ops::Range<usize>, from: &[u8], to: &[u8]) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    let site = function
+        .clone()
+        .find(|&at| at + from.len() <= function.end && image[at..at + from.len()] == *from)
+        .expect("the lowering emits the instruction");
+    let mut changed = image.to_vec();
+    changed[site..site + to.len()].copy_from_slice(to);
+    changed
+}
+
+// movabs rax, value
+fn literal(value: u64) -> Vec<u8> {
+    [&[0x48, 0xb8][..], &value.to_le_bytes()].concat()
+}
+
+#[test]
+fn amd64_macos_self_hosted_closed_execution_binds_calls_and_rejects_changed_instructions() {
+    let fixture = Fixture::new();
+    let (package, image) = self_hosted_image(&fixture, "closed-calls");
+    let result = verify_scope(&package, &image, &[]);
+    let report = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(report.starts_with("verified main and its linked wide calls\n"), "{report}");
+    assert!(report.contains(
+        "scope one closed import-free entry execution, linked operand-slot arguments, \
+         register results, and indirect results, borrowed storage and effects, return or trap\n\
+         premises uninterrupted x86-64 execution and mapped, aligned stack space\n"
+    ));
+    let function = |name: &str| reported_function(&report, name);
+    for name in ["swap", "spread", "total", "fill", "checked", "main"] {
+        assert_eq!(image[function(name)][..4], PROLOGUE, "{name}");
+    }
+
+    // A different argument word, a different result word, and a store into
+    // a different element each differ from the typed core's call tree.
+    let argument = replace_in(&image, function("main"), &literal(4040), &literal(4041));
+    reject_scope(&package, &argument, &[], "native call to fill passes different argument words");
+    let result = replace_in(&image, function("spread"), &literal(77), &literal(76));
+    reject_scope(&package, &result, &[], "native spread return or trap differs from the typed core");
+    // mov [rax + rcx * 4], r8d becomes a store at twice the index.
+    let store = replace_in(&image, function("fill"), &[0x44, 0x89, 0x04, 0x88], &[0x44, 0x89, 0x04, 0xc8]);
+    reject_scope(&package, &store, &[], "native");
+    // add rax, rcx; jnc over ud2 becomes a trap on the path without a carry.
+    let guard = replace_in(
+        &image,
+        function("checked"),
+        &[0x48, 0x01, 0xc8, 0x73, 0x02, 0x0f, 0x0b],
+        &[0x48, 0x01, 0xc8, 0x72, 0x02, 0x0f, 0x0b],
+    );
+    reject_scope(&package, &guard, &[], "native checked return or trap differs from the typed core");
+    // A skipped write leaves different borrowed memory.
+    let swap = function("swap");
+    let stores: Vec<_> = swap
+        .clone()
+        .filter(|&at| image[at..at + 3] == [0x4c, 0x89, 0x80]) // mov [rax + disp32], r8
+        .collect();
+    assert_eq!(stores.len(), 2);
+    let mut skipped = image.clone();
+    skipped[stores[1]..stores[1] + 7].copy_from_slice(&[0x0f, 0x1f, 0x80, 0, 0, 0, 0]);
+    reject_scope(&package, &skipped, &[], "native swap leaves different borrowed memory");
+
+    // A call that reaches another function's entry no longer binds.
+    let local: Vec<_> = calls(&image)
+        .filter(|&(site, target)| {
+            function("main").contains(&site) && image.get(target..target + 4) == Some(&PROLOGUE)
+        })
+        .collect();
+    let (site, target) = local[0];
+    let other = local.iter().find(|&&(_, other)| other != target).unwrap().1;
+    let mut redirected = image.clone();
+    let delta = i32::try_from(other as i64 - (site + 5) as i64).unwrap();
+    redirected[site + 1..site + 5].copy_from_slice(&delta.to_le_bytes());
+    reject_scope(
+        &package,
+        &redirected,
+        &[],
+        "native calls disagree on the entry of an approved function",
+    );
+    // A call into the middle of a function reaches no declared entry.
+    let delta = i32::try_from(target as i64 + 1 - (site + 5) as i64).unwrap();
+    redirected[site + 1..site + 5].copy_from_slice(&delta.to_le_bytes());
+    reject_scope(
+        &package,
+        &redirected,
+        &[],
+        "native call does not reach a declared function entry",
+    );
+    reject_scope(
+        &package,
+        &image,
+        &["--function", "swap"],
+        "x86_64-apple-darwin verification admits the default and --heap scopes",
+    );
+}
+
+#[test]
+fn amd64_macos_self_hosted_heap_scenarios_check_mappings_and_typed_accesses() {
+    let fixture = Fixture::new();
+    let (package, image) = self_hosted_image(&fixture, "closed-heap");
+    reject_scope(&package, &image, &[], "independent verification requires import-free calls");
+    let result = verify_scope(&package, &image, &["--heap"]);
+    let report = String::from_utf8_lossy(&result.stdout).into_owned();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(report.starts_with("verified 4 closed linked heap scenarios\n"), "{report}");
+    for line in [
+        "target x86_64-apple-darwin",
+        "typed heap scope initialized element access by allocation, offset, bytes, and direction",
+        "scenario all allocations succeed, 3 mapped, 3 released, exit 0",
+        "scenario allocation request 1 fails, 0 mapped, 0 released, exit 0",
+        "scenario allocation request 2 fails, 1 mapped, 1 released, exit 0",
+        "scenario allocation request 3 fails, 2 mapped, 2 released, exit 0",
+        "assumption darwin.libSystem.mmap.zeroed-private-byte-region.v1",
+        "assumption darwin.libSystem.munmap.owned-byte-region.v1",
+    ] {
+        assert!(report.lines().any(|reported| reported == line), "{line}\n{report}");
+    }
+
+    // The initialized element, the requested extent, and the release of
+    // each mapping are events of the typed core.
+    let program = TEXT + ENTRY..text_end(&image);
+    let element = replace_in(&image, program.clone(), &literal(23), &literal(24));
+    reject_scope(&package, &element, &["--heap"], "native typed heap access differs");
+    let value = replace_in(&image, program, &literal(41), &literal(42));
+    reject_scope(&package, &value, &["--heap"], "passes different argument words");
+    // The functions precede the adapters, and `finish` makes the last
+    // adapter call of the program when it releases its third owner.
+    let (release, _) = calls(&image)
+        .filter(|&(_, target)| image.get(target..target + 4).is_some_and(|code| *code != PROLOGUE))
+        .filter(|&(site, _)| image[site + 5..site + 9] == [0x48, 0x81, 0xc4, 0x20]) // add rsp, 32
+        .last()
+        .unwrap();
+    let mut leaked = image.clone();
+    leaked[release..release + 5].copy_from_slice(&[0x0f, 0x1f, 0x44, 0x00, 0x00]);
+    reject_scope(&package, &leaked, &["--heap"], "heap scenario 0: ");
 }

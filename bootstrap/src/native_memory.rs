@@ -41,7 +41,7 @@ mod source;
 pub(crate) mod word_fill;
 
 pub(crate) use program::{MAX_ALLOCATION_BYTES, MAX_HEAP_REQUESTS};
-pub use program::{verify_heap, verify_program};
+pub use program::{verify_heap, verify_heap_amd64, verify_program, verify_program_amd64};
 
 pub(crate) fn verify_buffer_model(program: &Program, model: &crate::ir::BufferModel) -> Check<()> {
     buffer_model::verify(program, model)

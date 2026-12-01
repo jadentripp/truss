@@ -1,0 +1,48 @@
+record Bag { first: Storage<UInt8>, second: Storage<UInt8>, third: Storage<UInt8> }
+
+function roundtrip(value: UInt8, mode: UInt8, bag: Bag) -> Result<Bag, Bag> {
+    let first = bag.first
+    let second = bag.second
+    let mutable third = bag.third
+    if third.len > 0 { third[0] = value }
+    let returned = Bag { first: first, second: second, third: third }
+    if mode == 19 { Success(returned) } else { Error(returned) }
+}
+
+function make_bag() -> Result<Bag, AllocationError> effects { host_io } {
+    let mutable first = try allocate<UInt8>(2)
+    if initialize_next(first, 11) == false { release_storage(first); return Error(SizeOverflow) }
+    let mutable second = match allocate<UInt8>(3) {
+        Success(owner) => owner,
+        Error(error) => { release_storage(first); return Error(error) },
+    }
+    if initialize_next(second, 17) == false {
+        release_storage(first); release_storage(second); return Error(SizeOverflow)
+    }
+    let mutable third = match allocate<UInt8>(4) {
+        Success(owner) => owner,
+        Error(error) => { release_storage(first); release_storage(second); return Error(error) },
+    }
+    if initialize_next(third, 23) == false {
+        release_storage(first); release_storage(second); release_storage(third); return Error(SizeOverflow)
+    }
+    Success(Bag { first: first, second: second, third: third })
+}
+
+function finish(returned: Bag) -> UInt8 effects { host_io } {
+    let final_first = returned.first
+    let final_second = returned.second
+    let final_third = returned.third
+    let correct = final_first[0] == 11 and final_second[0] == 17 and final_third[0] == 73
+    release_storage(final_first)
+    release_storage(final_second)
+    release_storage(final_third)
+    if correct { 0 } else { 4 }
+}
+
+function main() -> UInt8 effects { host_io } {
+    let initial = match make_bag() { Success(owner) => owner, Error(_) => { return 0 }, }
+    let success = match roundtrip(41, 19, initial) { Success(owner) => owner, Error(owner) => owner, }
+    let returned = match roundtrip(73, 0, success) { Success(owner) => owner, Error(owner) => owner, }
+    finish(returned)
+}

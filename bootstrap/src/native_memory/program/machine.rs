@@ -26,33 +26,33 @@ use super::{
     LinkedCall, MAX_STEPS, Outcome, Region, StorageWord,
 };
 
-const HEAP_BASE: i64 = 65_536;
-const HEAP_STRIDE: i64 = 4096;
+pub(super) const HEAP_BASE: i64 = 65_536;
+pub(super) const HEAP_STRIDE: i64 = 4096;
 // Low permission IDs index a frame's loans. The upper half represents
 // owning descriptors and carries a stable allocation identity.
-const OWNER_PERMISSION: usize = usize::MAX / 2;
-const RESULT_ALLOCATION: usize = usize::MAX - 2;
+pub(super) const OWNER_PERMISSION: usize = usize::MAX / 2;
+pub(super) const RESULT_ALLOCATION: usize = usize::MAX - 2;
 
-fn owner_identity(permission: usize) -> Option<usize> {
+pub(super) fn owner_identity(permission: usize) -> Option<usize> {
     permission.checked_sub(OWNER_PERMISSION)
 }
 
-struct Stack {
-    bytes: BTreeMap<i64, u8>,
+pub(super) struct Stack {
+    pub(super) bytes: BTreeMap<i64, u8>,
     // Pointers and saved ABI registers are opaque. Byte accesses cannot
     // turn them into integers or manufacture them from a numeric pattern.
     words: BTreeMap<i64, Register>,
 }
 
 impl Stack {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             bytes: BTreeMap::new(),
             words: BTreeMap::new(),
         }
     }
 
-    fn discard(&mut self, start: i64, end: i64) {
+    pub(super) fn discard(&mut self, start: i64, end: i64) {
         if start >= end {
             return;
         }
@@ -60,7 +60,7 @@ impl Stack {
         self.words.retain(|&at, _| at + 8 <= start || at >= end);
     }
 
-    fn read_bytes(&self, span: Range<i64>) -> Check<Vec<u8>> {
+    pub(super) fn read_bytes(&self, span: Range<i64>) -> Check<Vec<u8>> {
         span.map(|at| {
             self.bytes.get(&at).copied().ok_or_else(|| {
                 format!("native memory byte at stack offset {at} is uninitialized or opaque")
@@ -69,7 +69,7 @@ impl Stack {
         .collect()
     }
 
-    fn read(&self, at: i64, width: i64) -> Check<Register> {
+    pub(super) fn read(&self, at: i64, width: i64) -> Check<Register> {
         if width == 8
             && let Some(value) = self.words.get(&at)
         {
@@ -80,7 +80,7 @@ impl Stack {
         Ok(scalar(u64::from_le_bytes(word)))
     }
 
-    fn write(&mut self, at: i64, width: i64, value: Register) -> Check<()> {
+    pub(super) fn write(&mut self, at: i64, width: i64, value: Register) -> Check<()> {
         self.discard(at, at + width);
         match value {
             Register::Scalar(value) if value.terms.is_empty() => {
@@ -105,24 +105,24 @@ impl Stack {
 }
 
 #[derive(Clone)]
-struct Permission {
-    allocation: usize,
-    range: Range<i64>,
-    mutable: bool,
-    read: bool,
-    write: bool,
+pub(super) struct Permission {
+    pub(super) allocation: usize,
+    pub(super) range: Range<i64>,
+    pub(super) mutable: bool,
+    pub(super) read: bool,
+    pub(super) write: bool,
 }
 
 impl Permission {
-    fn permits(&self, range: &Range<i64>, write: bool) -> bool {
+    pub(super) fn permits(&self, range: &Range<i64>, write: bool) -> bool {
         contains(&self.range, range) && if write { self.write } else { self.read }
     }
 }
 
-struct Allocation {
-    owner: usize,
-    range: Range<i64>,
-    typed: bool,
+pub(super) struct Allocation {
+    pub(super) owner: usize,
+    pub(super) range: Range<i64>,
+    pub(super) typed: bool,
 }
 
 struct Frame {
@@ -256,7 +256,7 @@ impl Frame {
     }
 }
 
-fn scalar_word(register: Register) -> Check<u64> {
+pub(super) fn scalar_word(register: Register) -> Check<u64> {
     match register {
         Register::Scalar(value) if value.terms.is_empty() => {
             u64::try_from(value.constant).map_err(|_| "native value exceeds its word width".into())
@@ -599,27 +599,39 @@ fn decode(
         .collect()
 }
 
-struct Events<'a> {
+pub(super) struct Events<'a> {
     remaining: std::slice::Iter<'a, Event>,
     access: Option<(&'a HeapAccess, u64)>,
 }
 
 impl<'a> Events<'a> {
-    fn new(events: &'a [Event]) -> Self {
+    /// The extent of the typed heap access that execution must make next.
+    pub(super) fn access_bytes(&self) -> Option<usize> {
+        match (self.access, self.remaining.as_slice().first()) {
+            (Some((access, _)), _) | (None, Some(Event::Access(access))) => {
+                Some(access.bytes.len())
+            }
+            _ => None,
+        }
+    }
+}
+
+impl<'a> Events<'a> {
+    pub(super) fn new(events: &'a [Event]) -> Self {
         Self {
             remaining: events.iter(),
             access: None,
         }
     }
 
-    fn next_boundary(&mut self) -> Check<Option<&'a Event>> {
+    pub(super) fn next_boundary(&mut self) -> Check<Option<&'a Event>> {
         if self.access.is_some() {
             return Err("native execution skips part of an approved typed heap access".into());
         }
         Ok(self.remaining.next())
     }
 
-    fn access(&mut self, allocation: usize, offset: usize, bytes: &[u8], write: bool) -> Check<()> {
+    pub(super) fn access(&mut self, allocation: usize, offset: usize, bytes: &[u8], write: bool) -> Check<()> {
         let (expected, touched) = match self.access.take() {
             Some(current) => current,
             None => {
@@ -1755,7 +1767,7 @@ impl Interpreter<'_> {
     }
 }
 
-fn slice_length(element: Element, width: usize) -> Check<u64> {
+pub(super) fn slice_length(element: Element, width: usize) -> Check<u64> {
     let stride = element
         .bytes()
         .filter(|_| !element.owned())
@@ -1766,15 +1778,15 @@ fn slice_length(element: Element, width: usize) -> Check<u64> {
     Ok((width / stride) as u64)
 }
 
-fn scalar(value: u64) -> Register {
+pub(super) fn scalar(value: u64) -> Register {
     Register::Scalar(Linear::constant(i128::from(value)))
 }
 
-fn contains(outer: &Range<i64>, inner: &Range<i64>) -> bool {
+pub(super) fn contains(outer: &Range<i64>, inner: &Range<i64>) -> bool {
     outer.start <= inner.start && inner.end <= outer.end
 }
 
-fn overlaps(a: &Range<i64>, b: &Range<i64>) -> bool {
+pub(super) fn overlaps(a: &Range<i64>, b: &Range<i64>) -> bool {
     !a.is_empty() && !b.is_empty() && a.start < b.end && b.start < a.end
 }
 

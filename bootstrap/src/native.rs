@@ -154,8 +154,17 @@ pub(crate) fn verify_darwin_amd64(
     program: &Program,
     lock: Digest,
     source: Digest,
+    scope: crate::verify_image::amd64::Scope,
 ) -> Result<String, String> {
     let image = artifact::read_bytes(path)?;
+    // The self-hosted lowering differs from the bootstrap's, so its images
+    // are validated instruction by instruction rather than by regeneration.
+    if crate::macho_amd64::Bound::read(&image).is_ok_and(|bound| bound.self_hosted()) {
+        return crate::verify_image::amd64::verify(&image, program, lock, source, scope);
+    }
+    if scope != crate::verify_image::amd64::Scope::Closed {
+        return Err("scoped amd64 verification requires a self-hosted image".into());
+    }
     let object = darwin_amd64_checked(&image, program, lock, source)?;
     let _ = &object;
     Ok(format!(

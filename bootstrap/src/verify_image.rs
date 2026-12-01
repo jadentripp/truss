@@ -2,6 +2,8 @@
 
 //! Bind approved functions to actual linked entries starting at LC_MAIN.
 
+#[path = "verify_amd64.rs"]
+pub(crate) mod amd64;
 #[path = "native_host.rs"]
 pub(crate) mod native_host;
 #[path = "native_stdout.rs"]

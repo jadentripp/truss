@@ -1,0 +1,37 @@
+record Pair { left: UInt64, right: UInt64 }
+record Wide { a: UInt64, b: UInt64, c: UInt64, d: UInt64, e: UInt64, f: UInt64, g: UInt64, h: UInt64, i: UInt64, j: UInt64 }
+
+function swap(pair: &mutable Pair) -> () effects { read(pair), write(pair) } {
+    let left = pair.left
+    pair.left = pair.right
+    pair.right = left
+}
+
+function spread(seed: UInt64, pair: &Pair) -> Wide effects { read(pair) } {
+    Wide { a: seed, b: seed + 1, c: seed + 2, d: seed + 3, e: seed + 4,
+        f: pair.left, g: pair.right, h: seed + 77, i: seed + 8, j: seed + 9 }
+}
+
+function total(wide: Wide, scale: UInt64) -> UInt64 {
+    (wide.a + wide.b + wide.c + wide.d + wide.e + wide.f + wide.g + wide.h + wide.i + wide.j) * scale
+}
+
+function fill(values: &mutable Slice<UInt32>, start: UInt32) -> () effects { read(values), write(values) } {
+    let mutable index: UInt64 = 0
+    while index < values.len {
+        values[index] = start + UInt32(index)
+        index = index + 1
+    }
+}
+
+function checked(value: UInt8) -> UInt8 { value + 200 }
+
+function main() -> UInt8 {
+    let mutable pair = Pair { left: 3, right: 5 }
+    swap(&mutable pair)
+    let wide = spread(10, &pair)
+    let mutable values: [UInt32; 5] = [0; 5]
+    fill(&mutable values[1..4], 4040)
+    if pair.left == 5 and pair.right == 3 and total(wide, 2) == 2 * (10 + 11 + 12 + 13 + 14 + 5 + 3 + 87 + 18 + 19)
+        and values[0] == 0 and values[1] == 4040 and values[3] == 4042 and values[4] == 0 and checked(55) == 255 { 0 } else { 1 }
+}

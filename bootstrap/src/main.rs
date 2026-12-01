@@ -679,7 +679,18 @@ fn compile_loaded_package(
             }
             report
         } else if inputs.target == Target::DarwinAmd64 {
-            native::verify_darwin_amd64(&image, &program, loaded.lock_id, loaded.source_id)?
+            let scope = if options.heap {
+                verify_image::amd64::Scope::Heap
+            } else {
+                verify_image::amd64::Scope::Closed
+            };
+            native::verify_darwin_amd64(
+                &image,
+                &program,
+                loaded.lock_id,
+                loaded.source_id,
+                scope,
+            )?
         } else if inputs.target == Target::LinuxAmd64 {
             native::verify_linux_amd64(&image, &program, loaded.lock_id, loaded.source_id)?
         } else if inputs.target == Target::LinuxArm64 {
@@ -1289,10 +1300,11 @@ impl Options {
         } else if action == Action::Verify && replay_only {
             return Err("verify --replay-only requires --compiler and a Linux target".into());
         }
+        // The self-hosted x86-64 macOS image also has a closed heap scope.
         if target != Target::DarwinArm64
             && action == Action::Verify
             && (host
-                || heap
+                || heap && target != Target::DarwinAmd64
                 || mutex
                 || function.is_some()
                 || probe_package.is_some()
@@ -1300,7 +1312,9 @@ impl Options {
         {
             return Err(match target {
                 Target::LinuxArm64 => "Linux verification requires the complete import-free image",
-                Target::DarwinAmd64 => "amd64 verification requires the complete Mach-O image",
+                Target::DarwinAmd64 => {
+                    "x86_64-apple-darwin verification admits the default and --heap scopes"
+                }
                 _ => "amd64 verification requires the complete ELF image",
             }.into());
         }

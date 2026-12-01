@@ -285,6 +285,12 @@ impl<'a> Bound<'a> {
         })
     }
 
+    /// Whether the self-hosted compiler sealed the image. Its evidence names
+    /// function ranges, where a bootstrap image names its whole text.
+    pub(crate) fn self_hosted(&self) -> bool {
+        self.evidence.starts_with(b"TRUSSE\0\x01")
+    }
+
     // Relink the same text, symbols, and imports around new evidence. The
     // stubs follow the text, so every bound branch keeps its displacement.
     fn relink(&self, evidence: &[u8]) -> Result<Vec<u8>, String> {
@@ -340,6 +346,26 @@ pub(crate) fn check_self_hosted(
     lock: truss::digest::Digest,
     source: truss::digest::Digest,
 ) -> Result<(), String> {
+    self_hosted(image, lock, source).map(|_| ())
+}
+
+/// The checked parts of a sealed self-hosted image. Offsets are relative to
+/// `__text`, which begins with the entry adapter.
+pub(crate) struct SelfHosted<'a> {
+    pub(crate) text: &'a [u8],
+    /// The function ranges its evidence names, in address order.
+    pub(crate) functions: Vec<std::ops::Range<usize>>,
+    /// The destination of the entry adapter's call.
+    pub(crate) entry: usize,
+    /// Each audited adapter by its first byte.
+    pub(crate) adapters: std::collections::BTreeMap<usize, &'static darwin_amd64::Adapter>,
+}
+
+pub(crate) fn self_hosted(
+    image: &[u8],
+    lock: truss::digest::Digest,
+    source: truss::digest::Digest,
+) -> Result<SelfHosted<'_>, String> {
     let bound = Bound::read(image)?;
     let (evidence, _) = crate::native_evidence::split(bound.evidence);
     let malformed = || String::from("malformed self-hosted evidence");
@@ -353,6 +379,7 @@ pub(crate) fn check_self_hosted(
         return Err(malformed());
     }
     let mut functions_end = None;
+    let mut functions = Vec::new();
     let mut at = 12;
     for _ in 0..word(8)? {
         let (tag, size) = (word(at)?, word(at + 4)?);
@@ -369,6 +396,7 @@ pub(crate) fn check_self_hosted(
                     return Err("self-hosted function ranges are not contiguous".into());
                 }
                 end = start + extent;
+                functions.push(start..end);
             }
             functions_end = Some(end);
         }
@@ -380,6 +408,10 @@ pub(crate) fn check_self_hosted(
     {
         return Err("changed amd64 entry adapter".into());
     }
+    let entry = (ENTRY_CALL as i64 + 5 + i64::from(word_at(bound.text, ENTRY_CALL + 1)))
+        .try_into()
+        .map_err(|_| "changed amd64 entry adapter")?;
+    let mut adapters = std::collections::BTreeMap::new();
     let stubs = bound.text.len();
     let stub = |symbol: &str| {
         bound
@@ -417,9 +449,14 @@ pub(crate) fn check_self_hosted(
                 "self-hosted image carries host code outside the audited adapters".into()
             });
         };
+        adapters.insert(at, adapter);
         at += adapter.code.len();
     }
-    Ok(())
+    Ok(SelfHosted { text: bound.text, functions, entry, adapters })
+}
+
+fn word_at(text: &[u8], at: usize) -> i32 {
+    i32::from_le_bytes(text[at..at + 4].try_into().unwrap())
 }
 
 /// Whether the checked object calls the managed TLS engine.

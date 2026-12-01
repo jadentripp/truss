@@ -1,0 +1,364 @@
+// Copyright Bret Taylor
+
+//! Bind approved functions to the linked entries of a self-hosted x86-64
+//! macOS image, starting at the entry adapter's call.
+//!
+//! The private amd64 lowering emits one `call rel32` per checked call site in
+//! source order, so the static site order proposes each binding. The concrete
+//! execution then compares the reached target and arguments on every call.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+    ops::Range,
+};
+
+use super::{CallSite, LinkedFunctions, SourceCall, block_calls, provider_calls};
+use crate::{
+    amd64_decode::{self, Instruction, Kind},
+    darwin_amd64::Adapter,
+    host::Import,
+    ir::{Callee, Program},
+    macho_amd64::{self, SelfHosted},
+    native_validate::{LinkedCall, memory},
+    target::Target,
+};
+use truss::digest::{Digest, sha256};
+
+/// The instructions of one function by their offset in `__text`.
+pub(crate) fn decode_function(
+    text: &[u8],
+    range: &Range<usize>,
+) -> Result<Vec<(usize, Instruction)>, String> {
+    if range.end > text.len() {
+        return Err("invalid native function range".into());
+    }
+    let mut instructions = Vec::new();
+    let mut at = range.start;
+    while at < range.end {
+        let instruction = amd64_decode::decode(text, at)
+            .map_err(|error| format!("__text+{at:#x}: {error}"))?;
+        at += instruction.length;
+        instructions.push((at - instruction.length, instruction));
+    }
+    if at != range.end {
+        return Err("native function range splits an instruction".into());
+    }
+    Ok(instructions)
+}
+
+// The private convention returns at most this many words in registers.
+const RESULT_REGISTER_WORDS: usize = 8;
+
+pub(crate) struct Bound {
+    pub(crate) linked: LinkedFunctions,
+    /// Each call that leaves the program text, by the offset of its `call`,
+    /// with the audited adapter it reaches.
+    pub(crate) adapters: BTreeMap<usize, &'static Adapter>,
+}
+
+/// Bind an import-free call graph.
+pub(crate) fn bind(image: &SelfHosted<'_>, program: &Program) -> Result<LinkedFunctions, String> {
+    Ok(bind_graph(image, program, false)?.linked)
+}
+
+/// Bind a call graph whose functions can also reach audited host adapters.
+pub(crate) fn bind_scoped(image: &SelfHosted<'_>, program: &Program) -> Result<Bound, String> {
+    bind_graph(image, program, true)
+}
+
+fn bind_graph(image: &SelfHosted<'_>, program: &Program, scoped: bool) -> Result<Bound, String> {
+    let entries: BTreeMap<_, _> = image
+        .functions
+        .iter()
+        .map(|range| (range.start, range))
+        .collect();
+    let entry = entries
+        .get(&image.entry)
+        .copied()
+        .ok_or("amd64 entry adapter does not reach a declared function entry")?;
+    let entry_id = program.executable_entry()?;
+    let mut bound = BTreeMap::from([(entry_id, entry.clone())]);
+    let mut owners = BTreeMap::from([(entry.start, entry_id)]);
+    let mut calls = BTreeMap::new();
+    let mut adapters = BTreeMap::new();
+    let mut pending = vec![entry_id];
+    while let Some(id) = pending.pop() {
+        let function = program
+            .functions
+            .get(id)
+            .ok_or("unknown approved function")?;
+        let range = bound[&id].clone();
+        let expected = if scoped {
+            let mut sites = Vec::new();
+            block_calls(&function.body, &mut sites);
+            let mut targets = Vec::new();
+            for site in sites {
+                match site {
+                    CallSite::Call(Callee::Function(function), _) => {
+                        targets.push(SourceCall::direct(function))
+                    }
+                    CallSite::Call(Callee::ParallelEach(id), _) => {
+                        targets.extend([SourceCall::direct(id), SourceCall::direct(id)])
+                    }
+                    CallSite::Call(Callee::Spawn { worker, .. }, _) => {
+                        targets.push(SourceCall::direct(worker))
+                    }
+                    CallSite::Call(
+                        Callee::Mutex(crate::ir::MutexOperation::Create { invariant, .. }),
+                        _,
+                    ) => {
+                        targets
+                            .extend([SourceCall::direct(invariant), SourceCall::direct(invariant)]);
+                    }
+                    CallSite::Call(
+                        Callee::Mutex(crate::ir::MutexOperation::Update { callback, .. }),
+                        _,
+                    ) => targets.push(SourceCall::direct(callback)),
+                    _ => {}
+                }
+            }
+            targets
+        } else {
+            provider_calls(function, false)?
+        };
+        let mut actual = Vec::new();
+        let mut starts = BTreeSet::new();
+        let instructions = decode_function(image.text, &range)
+            .map_err(|error| format!("linked body of {}: {error}", function.name))?;
+        for &(at, instruction) in &instructions {
+            starts.insert(at);
+            let Kind::Call(destination) = instruction.kind else {
+                continue;
+            };
+            if let Some(&target) = entries.get(&destination) {
+                actual.push((at - range.start, target));
+            } else if let Some(&adapter) = image.adapters.get(&destination).filter(|_| scoped) {
+                adapters.insert(at, adapter);
+            } else {
+                return Err("native call does not reach a declared function entry".into());
+            }
+        }
+        for &(at, instruction) in &instructions {
+            let (Kind::Jump(target) | Kind::Branch { target, .. }) = instruction.kind else {
+                continue;
+            };
+            if !starts.contains(&target) {
+                return Err(format!(
+                    "native branch at __text+{at:#x} leaves the instructions of {}",
+                    function.name
+                ));
+            }
+        }
+        if expected.len() != actual.len() {
+            return Err(format!(
+                "native call sites differ from approved function {}",
+                function.name
+            ));
+        }
+        let mut sites = Vec::new();
+        for (source, (offset, target)) in expected.into_iter().zip(actual) {
+            let callee = source.function;
+            if bound
+                .get(&callee)
+                .is_some_and(|previous| previous != target)
+                || owners
+                    .get(&target.start)
+                    .is_some_and(|&previous| previous != callee)
+            {
+                return Err("native calls disagree on the entry of an approved function".into());
+            }
+            if let std::collections::btree_map::Entry::Vacant(entry) = bound.entry(callee) {
+                entry.insert(target.clone());
+                owners.insert(target.start, callee);
+                pending.push(callee);
+            }
+            sites.push(LinkedCall::direct(offset, callee));
+        }
+        calls.insert(id, sites);
+    }
+    Ok(Bound {
+        linked: LinkedFunctions {
+            ranges: bound,
+            calls,
+        },
+        adapters,
+    })
+}
+
+fn report(
+    heading: &str,
+    scope: &str,
+    program: &Program,
+    ranges: &BTreeMap<usize, Range<usize>>,
+    bytes: &[u8],
+    lock: Digest,
+    source: Digest,
+) -> String {
+    let functions = ranges
+        .iter()
+        .map(|(&id, range)| {
+            format!(
+                "function {} at __text+{:#x}..{:#x}\n",
+                program.functions[id].name, range.start, range.end
+            )
+        })
+        .collect::<String>();
+    format!(
+        "{heading}\n\
+         target {}\n\
+         scope {scope}\n\
+         {functions}\
+         image-sha256 {}\n\
+         source-sha256 {source}\n\
+         lock-sha256 {lock}",
+        Target::DarwinAmd64.name(),
+        sha256(bytes),
+    )
+}
+
+/// Validate the closed execution of `main` in a self-hosted image.
+pub(crate) fn verify_program_bytes(
+    bytes: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<String, String> {
+    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let mut linked = bind(&image, program)?;
+    let executed =
+        memory::verify_program_amd64(image.text, program, &linked.ranges, &linked.calls)?;
+    linked.ranges.retain(|id, _| executed.contains(id));
+    // Every argument word travels in an operand slot. Only a result beyond
+    // the result registers changes the shape of a call.
+    let executed = || linked.ranges.keys().map(|&id| &program.functions[id]);
+    let borrowed = executed().any(|function| {
+        function.locals[..function.parameters]
+            .iter()
+            .any(|ty| ty.borrow_mutability().is_some())
+    });
+    let indirect = executed().any(|function| function.result.words() > RESULT_REGISTER_WORDS);
+    let heading = if indirect {
+        "verified main and its linked wide calls"
+    } else if borrowed {
+        "verified main and its linked borrowed calls"
+    } else {
+        "verified main's closed execution"
+    };
+    let mut properties = vec![
+        "one closed import-free entry execution",
+        if indirect {
+            "linked operand-slot arguments, register results, and indirect results"
+        } else {
+            "linked operand-slot arguments and register results"
+        },
+    ];
+    if borrowed {
+        properties.push("borrowed storage and effects");
+    }
+    properties.push("return or trap");
+    let scope = format!(
+        "{}\npremises uninterrupted x86-64 execution and mapped, aligned stack space",
+        properties.join(", ")
+    );
+    Ok(report(heading, &scope, program, &linked.ranges, bytes, lock, source))
+}
+
+/// Validate each mapping scenario of `main` in a self-hosted image.
+pub(crate) fn verify_heap_bytes(
+    bytes: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+) -> Result<String, String> {
+    let image = macho_amd64::self_hosted(bytes, lock, source)?;
+    let bound = bind_scoped(&image, program)?;
+    let mut imports = BTreeSet::new();
+    for adapter in bound.adapters.values() {
+        imports.insert(match adapter.name {
+            "memory_map" => Import::Mmap,
+            "memory_unmap" => Import::MemoryUnmap,
+            _ => return Err("closed heap verification admits mapping and unmapping imports".into()),
+        });
+    }
+    let execution = memory::verify_heap_amd64(
+        image.text,
+        program,
+        &bound.linked.ranges,
+        &bound.linked.calls,
+        &bound.adapters,
+    )?;
+    let scenarios = execution.scenarios;
+    let mut report = format!(
+        "verified {} closed linked heap scenarios\ntarget {}\n\
+         scope linked execution from main, allocation identities and extents, borrowed bytes, release, and return\n\
+         model all eligible mappings succeed, then each baseline request fails individually\n\
+         limits {} bytes per mapping and {} eligible mapping requests per execution\n\
+         premises valid zero-filled private mappings of the requested bounded size, \
+         successful unmapping of live extents, the audited mapping adapters, \
+         and uninterrupted x86-64 execution with an aligned mapped stack\n",
+        scenarios.len(),
+        Target::DarwinAmd64.name(),
+        memory::MAX_ALLOCATION_BYTES,
+        memory::MAX_HEAP_REQUESTS,
+    );
+    if scenarios
+        .iter()
+        .any(|scenario| scenario.typed_accesses != 0)
+    {
+        writeln!(report, "typed heap scope initialized element access by allocation, offset, bytes, and direction").unwrap();
+    }
+    for scenario in scenarios {
+        let outcome = scenario.failed_request.map_or_else(
+            || "all allocations succeed".to_owned(),
+            |request| format!("allocation request {request} fails"),
+        );
+        writeln!(
+            report,
+            "scenario {outcome}, {} mapped, {} released, exit {}",
+            scenario.mappings, scenario.releases, scenario.exit
+        )
+        .unwrap();
+        if scenario.typed_accesses != 0 {
+            writeln!(
+                report,
+                "checked {} typed heap element accesses",
+                scenario.typed_accesses
+            )
+            .unwrap();
+        }
+    }
+    let assumptions: BTreeSet<_> = imports.iter().map(|import| import.assumption()).collect();
+    for assumption in assumptions {
+        writeln!(report, "assumption {assumption}").unwrap();
+    }
+    write!(
+        report,
+        "image-sha256 {}\nsource-sha256 {source}\nlock-sha256 {lock}",
+        sha256(bytes),
+    )
+    .unwrap();
+    Ok(report)
+}
+
+/// The part of a self-hosted image that a verification covers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// The closed, import-free execution of `main`.
+    Closed,
+    /// Each mapping scenario of `main`.
+    Heap,
+}
+
+pub(crate) fn verify(
+    bytes: &[u8],
+    program: &Program,
+    lock: Digest,
+    source: Digest,
+    scope: Scope,
+) -> Result<String, String> {
+    match scope {
+        Scope::Closed => verify_program_bytes(bytes, program, lock, source),
+        Scope::Heap => verify_heap_bytes(bytes, program, lock, source),
+    }
+}
