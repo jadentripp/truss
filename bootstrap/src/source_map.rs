@@ -42,14 +42,20 @@ pub(crate) fn symbolize(
     }
     let (ranges, text, bootstrap) = if amd64 {
         // The bootstrap regenerates and verifies its own image. A self-hosted
-        // image needs the function binding of the scoped verifier.
-        let (ranges, text) = native::darwin_amd64_source_ranges(
-            &image,
-            program,
-            loaded.lock_id,
-            loaded.source_id,
-        )?;
-        (ranges, text, true)
+        // image names its function ranges, which the call graph binds.
+        if crate::macho_amd64::Bound::read(&image).is_ok_and(|bound| bound.self_hosted()) {
+            let hosted = crate::macho_amd64::self_hosted(&image, loaded.lock_id, loaded.source_id)?;
+            let bound = verify_image::amd64::bind_scoped(&hosted, program)?;
+            (bound.linked.ranges, hosted.text.to_vec(), false)
+        } else {
+            let (ranges, text) = native::darwin_amd64_source_ranges(
+                &image,
+                program,
+                loaded.lock_id,
+                loaded.source_id,
+            )?;
+            (ranges, text, true)
+        }
     } else {
         let scoped = linked::scoped_image(&image)?;
         let bootstrap = scoped.image.evidence.starts_with(b"TRUSS\0\0");

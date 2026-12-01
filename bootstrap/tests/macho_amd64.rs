@@ -523,6 +523,26 @@ fn amd64_macos_debug_traps_name_their_source_and_symbolize() {
     assert_eq!(run_with_input(&plain, &package, b"z").status.signal(), Some(4));
     let report = success(truss("symbolize", &package).arg("--image").arg(&plain));
     assert!(!String::from_utf8(report.stdout).unwrap().contains("arithmetic_traps"));
+
+    // A self-hosted image names its function ranges, which its calls bind.
+    let hosted = fixture.0.join("self-hosted-debug");
+    success(
+        Command::new(stage_one(&fixture))
+            .env("PATH", "/nonexistent")
+            .args(["build", "--target", TARGET, "--debug-traps"])
+            .arg(&package)
+            .arg("-o")
+            .arg(&hosted),
+    );
+    assert_eq!(run_with_input(&hosted, &package, b"z").status.signal(), Some(4));
+    let report = success(truss("symbolize", &package).arg("--image").arg(&hosted));
+    let report = String::from_utf8(report.stdout).unwrap();
+    for expression in ["value * factor", "value * factor + 1"] {
+        assert!(
+            report.contains(&format!(r#""expression":"{expression}""#)),
+            "{report}"
+        );
+    }
 }
 
 // The self-hosted compiler, which the bootstrap builds once from the checkout.
