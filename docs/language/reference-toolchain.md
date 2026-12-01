@@ -46,13 +46,22 @@ Use a matching runtime to execute a built program. A cross-build selects a targe
 
 ## Build with pinned native libraries
 
-For the managed TLS engine on ARM64 macOS, stage the approved adapter and native lock, then build and verify the image through the bootstrap. Add `--compiler /path/to/truss-compiler` immediately after `build-native` to select the self-hosted compiler.
+For the managed TLS engine on macOS, stage the approved adapter and native lock, then build and verify the image through the bootstrap. Add `--compiler /path/to/truss-compiler` immediately after `build-native` to select the self-hosted compiler.
 
 ```sh
 truss fetch --offline --locked --target aarch64-apple-darwin ./package
 truss-bootstrap stage-native --rustls ./package ./approved ./bundle
 truss-bootstrap build-native ./package ./bundle tls-app
 truss-bootstrap verify-native --bound --package ./package ./bundle tls-app
+```
+
+On x86-64 macOS, name the target in each step. The approved directory holds an x86-64 build of the engine, and the native lock is `package.x86_64-apple-darwin.native.lock`.
+
+```sh
+truss fetch --offline --locked --target x86_64-apple-darwin ./package
+truss-bootstrap stage-native --target x86_64-apple-darwin --rustls ./package ./approved ./bundle
+truss-bootstrap build-native --target x86_64-apple-darwin ./package ./bundle tls-app
+truss-bootstrap verify-native --target x86_64-apple-darwin --bound --package ./package ./bundle tls-app
 ```
 
 On ARM64 and amd64 Linux, use `--linux-tls-engine` and the approved directory for the target. The directory contains the engine, GCC runtime, libc, loader, and native lock. The `--compiler` option selects the self-hosted compiler for both a build and its subsequent verification.
