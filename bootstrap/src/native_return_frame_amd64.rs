@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use super::Check;
 use crate::amd64_decode::{
-    Binary, Instruction, Kind, Memory, Place, RBP, RCX, RDI, RSI, RSP, Source,
+    Binary, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDI, RSI, RSP, Source, Vector,
 };
 
 // Offsets are relative to the stack pointer at entry, where the return
@@ -158,6 +158,9 @@ pub(crate) fn check(text: &[u8], range: Range<usize>) -> Check<Vec<usize>> {
             }
             Kind::Trap => next = false,
             Kind::Nop(_) | Kind::ClearDirection => {}
+            // A group reads a borrowed slice and writes XMM registers or RAX.
+            Kind::Vector(Vector::Mask | Vector::Count) => frame.set_register(RAX, None)?,
+            Kind::Vector(_) => {}
             Kind::Jump(destination) => {
                 pending.push((target(destination)?, frame));
                 next = false;

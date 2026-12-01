@@ -66,6 +66,12 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
             amd64_inline_rotate(&mutable no_output, &mutable out, inline, words[at + 1])
             previous = 10
             at = at + 8
+        } else if at < registers.end and registers.depth == 0
+            and amd64_byte_count_loop(&words[0..length], at, registers.end) {
+            // The groups replace the two initial stores. The scalar loop follows.
+            amd64_byte_count_prefix(&words[0..length], at, &mutable no_output, &mutable out)
+            previous = 5
+            at = at + 16
         } else {
             let operation = words[at]
             let first = words[at + 1]
@@ -183,6 +189,9 @@ function amd64_encode(
         } else if inline != 0 {
             amd64_inline_rotate(code, &mutable out, inline, words[at + 1])
             at = at + 8
+        } else if at < registers.end and registers.depth == 0 and amd64_byte_count_loop(words, at, registers.end) {
+            amd64_byte_count_prefix(words, at, code, &mutable out)
+            at = at + 16
         } else {
             let operation = words[at]
             let first = words[at + 1]

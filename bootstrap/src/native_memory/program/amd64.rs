@@ -18,7 +18,7 @@ use crate::{
     macho_amd64::Lowering,
     amd64_decode::{
         Binary, Count, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDI, RDX, RSI, RSP, Shift,
-        Source, Unary,
+        Source, Unary, Vector,
     },
     darwin_amd64::Adapter,
     ir::{ExprKind, Program, Ty},
@@ -183,6 +183,8 @@ struct Frame {
     incoming: BTreeMap<i64, Register>,
     incoming_range: Range<i64>,
     result: Option<Range<i64>>,
+    // XMM0 and XMM1, which only the byte count groups of a leaf use.
+    vectors: [Option<[u8; 16]>; 2],
     // The bootstrap packs a byte array local, so its later frame cells need
     // not be aligned. The byte-addressed stack model admits either.
     packed: bool,
@@ -203,6 +205,7 @@ impl Frame {
             incoming: BTreeMap::new(),
             incoming_range: base..base,
             result: None,
+            vectors: [None; 2],
             packed: false,
         }
     }
@@ -679,6 +682,60 @@ impl Interpreter<'_> {
                     .ok_or("native result exceeds its registers")?,
             ),
         }
+    }
+
+    // One instruction of a byte count group. XMM1 holds the marker in every
+    // byte and XMM0 the group, whose sixteen reads are typed in order.
+    fn vector(&mut self, frame: &mut Frame, vector: Vector, events: &mut Events<'_>) -> Check<()> {
+        let defined = |value: Option<[u8; 16]>| value.ok_or("native vector register is undefined");
+        match vector {
+            Vector::Marker(register) => {
+                let mut bytes = [0; 16];
+                bytes[..4].copy_from_slice(&(frame.number(register)? as u32).to_le_bytes());
+                frame.vectors[1] = Some(bytes);
+            }
+            Vector::Unpack => {
+                let old = defined(frame.vectors[1])?;
+                frame.vectors[1] = Some(std::array::from_fn(|at| old[at / 2]));
+            }
+            Vector::ShuffleLow => {
+                let old = defined(frame.vectors[1])?;
+                frame.vectors[1] =
+                    Some(std::array::from_fn(|at| if at < 8 { old[at % 2] } else { old[at] }));
+            }
+            Vector::ShuffleAll => {
+                let old = defined(frame.vectors[1])?;
+                frame.vectors[1] = Some(std::array::from_fn(|at| old[at % 4]));
+            }
+            Vector::Load { base, index } => {
+                let mut bytes = [0; 16];
+                for (offset, byte) in bytes.iter_mut().enumerate() {
+                    let memory = Memory {
+                        base: Some(base),
+                        index: Some((index, 1)),
+                        displacement: offset as i64,
+                    };
+                    *byte = scalar_word(self.load(frame, memory, 8, events)?)? as u8;
+                }
+                frame.vectors[0] = Some(bytes);
+            }
+            Vector::Compare => {
+                let (group, marker) = (defined(frame.vectors[0])?, defined(frame.vectors[1])?);
+                frame.vectors[0] =
+                    Some(std::array::from_fn(|at| if group[at] == marker[at] { 0xff } else { 0 }));
+            }
+            Vector::Mask => {
+                let group = defined(frame.vectors[0])?;
+                let mask = (0..16).fold(0, |mask, at| mask | u64::from(group[at] >> 7) << at);
+                self.write(frame, RAX, scalar(mask))?;
+            }
+            Vector::Count => {
+                let count = (frame.number(RAX)? as u32).count_ones();
+                frame.flags = Flags::default();
+                self.write(frame, RAX, scalar(u64::from(count)))?;
+            }
+        }
+        Ok(())
     }
 
     // The typed core images a record with its first word highest, as the
@@ -1801,6 +1858,7 @@ impl Interpreter<'_> {
                 frame.forward = true;
                 Ok(())
             }
+            Kind::Vector(vector) => self.vector(frame, vector, events),
             Kind::RepeatStore { width } => {
                 if !frame.forward {
                     return Err("native string operation lacks a cleared direction flag".into());

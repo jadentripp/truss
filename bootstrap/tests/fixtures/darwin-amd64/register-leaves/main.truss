@@ -19,6 +19,6 @@ function fill(values: &mutable Slice<UInt32>, start: UInt32) -> () effects { rea
 function main() -> UInt8 {
     let mutable words: [UInt32; 3] = [1, 2, 3]
     fill(&mutable words, 7)
-    let total = tally(&[1, 2, 2, 4, 2], 2)
-    if total == 3 and words[0] == 7 and words[2] == 7 { 0 } else { 1 }
+    let total = tally(&[1, 2, 2, 4, 2, 9, 9, 2, 0, 0, 2, 2, 5, 5, 5, 2, 2, 7, 2, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 2, 2, 1, 2], 2)
+    if total == 12 and words[0] == 7 and words[2] == 7 { 0 } else { 1 }
 }

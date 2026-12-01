@@ -1,0 +1,97 @@
+// Copyright Bret Taylor
+
+// Count the bytes of a slice that equal a marker sixteen at a time in an
+// x86-64 macOS register leaf, as the ARM64 lowering does with its vector
+// registers. The recognized loop is the zero-based unsigned byte equality
+// reduction whose only effects are reads through its unchanged descriptor.
+// The entire scalar loop follows for the tail, with every source label.
+
+// The local slots of a byte count loop that starts at the cursor: nonzero
+// when the loop has the reduction's exact typed sequence.
+function amd64_byte_count_loop(words: &Slice<UnsignedWord>, cursor: UnsignedWord, end: UnsignedWord)
+    -> Bool effects { read(words) } {
+    if end > words.len or cursor >= end or end - cursor < A64_BYTE_COUNT_LOOP_WORDS
+        or words[cursor] != 3 or words[cursor + 1] != 0
+        or words[cursor + 4] != 5 or words[cursor + 8] != 3 or words[cursor + 9] != 0
+        or words[cursor + 12] != 5 or words[cursor + 16] != 7 or words[cursor + 56] != 17 {
+        return false
+    }
+    let index = words[cursor + 5]
+    let count = words[cursor + 13]
+    let base = words[cursor + 25]
+    let marker = words[cursor + 61]
+    // The typed UInt8 equality supplies a canonical byte in a separate local.
+    if index >= AMD64_LEAF_LOCALS or count >= AMD64_LEAF_LOCALS
+        or marker >= AMD64_LEAF_LOCALS or base >= AMD64_LEAF_LOCALS - 1
+        or index == count or index == marker or count == marker
+        or marker == base or marker == base + 1
+        or index == base or index == base + 1 or count == base or count == base + 1 {
+        return false
+    }
+    a64_byte_count_shape(&words[cursor..cursor + A64_BYTE_COUNT_LOOP_WORDS], index, count, base, marker,
+        words[cursor + 17])
+}
+
+// An instruction with an optional REX prefix for two extended registers.
+function amd64_vector_rex(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,
+    wide: Bool, register: UnsignedWord, index: UnsignedWord, base: UnsignedWord,
+) -> () effects { write(code), read(out), write(out) } {
+    amd64_leaf_rex(code, out, wide, register, index, base, false)
+}
+
+// Zero the index and the count, then add each group's matches while a whole
+// group remains. A group runs only where index + 16 <= length, and it adds
+// at most 16, so both additions preserve count <= index <= length.
+function amd64_byte_count_prefix(
+    words: &Slice<UnsignedWord>, cursor: UnsignedWord, code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,
+) -> () effects { read(words), write(code), read(out), write(out) } {
+    let index = amd64_leaf_local(words[cursor + 5])
+    let count = amd64_leaf_local(words[cursor + 13])
+    let address = amd64_leaf_local(words[cursor + 25])
+    let length = amd64_leaf_local(words[cursor + 25] + 1)
+    let marker = amd64_leaf_local(words[cursor + 61])
+    amd64_vector_rex(code, out, false, index, 0, index)
+    amd64_put(code, out, 1, 49) // xor index, index
+    amd64_put(code, out, 1, 192 + 9 * (index modulo 8))
+    amd64_vector_rex(code, out, false, count, 0, count)
+    amd64_put(code, out, 1, 49) // xor count, count
+    amd64_put(code, out, 1, 192 + 9 * (count modulo 8))
+    amd64_vector_rex(code, out, true, 0, 0, length)
+    amd64_put(code, out, 1, 131) // cmp length, 16
+    amd64_put(code, out, 1, 248 + length modulo 8)
+    amd64_put(code, out, 1, 16)
+    let guard = out.position
+    amd64_put(code, out, 2, 114) // jb past the groups
+    amd64_put(code, out, 1, 102)
+    amd64_vector_rex(code, out, false, 0, 0, marker)
+    amd64_put(code, out, 2, 28175) // movd xmm1, marker
+    amd64_put(code, out, 1, 200 + marker modulo 8)
+    amd64_put(code, out, 4, 3378515814) // punpcklbw xmm1, xmm1
+    amd64_put(code, out, 5, 3379564530) // pshuflw xmm1, xmm1, 0
+    amd64_put(code, out, 5, 3379564390) // pshufd xmm1, xmm1, 0
+    amd64_vector_rex(code, out, true, AMD64_LEAF_SCRATCH, 0, length)
+    amd64_put(code, out, 1, 141) // lea r11, [length - 16]
+    amd64_put(code, out, 1, 88 + length modulo 8)
+    amd64_put(code, out, 1, 240)
+    let group = out.position
+    amd64_put(code, out, 1, 243)
+    amd64_vector_rex(code, out, false, 0, index, address)
+    amd64_put(code, out, 2, 28431) // movdqu xmm0, [address + index]
+    amd64_put(code, out, 1, 4)
+    amd64_put(code, out, 1, 8 * (index modulo 8) + address modulo 8)
+    amd64_put(code, out, 4, 3245608806) // pcmpeqb xmm0, xmm1
+    amd64_put(code, out, 4, 3235319654) // pmovmskb eax, xmm0
+    amd64_put(code, out, 4, 3233288179) // popcnt eax, eax
+    amd64_vector_rex(code, out, true, 0, 0, count)
+    amd64_put(code, out, 1, 1) // add count, rax
+    amd64_put(code, out, 1, 192 + count modulo 8)
+    amd64_vector_rex(code, out, true, 0, 0, index)
+    amd64_put(code, out, 1, 131) // add index, 16
+    amd64_put(code, out, 1, 192 + index modulo 8)
+    amd64_put(code, out, 1, 16)
+    amd64_vector_rex(code, out, true, AMD64_LEAF_SCRATCH, 0, index)
+    amd64_put(code, out, 1, 57) // cmp index, r11
+    amd64_put(code, out, 1, 216 + index modulo 8)
+    amd64_small_relative(code, out, 118, group) // jbe
+    if out.writing and out.exhausted == false { elf_put(code, guard + 1, 1, out.position - guard - 2) }
+}

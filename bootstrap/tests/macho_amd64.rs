@@ -1764,8 +1764,21 @@ fn amd64_macos_self_hosted_loop_leaves_run_in_registers() {
     }
     assert!(image[reported_function(&report, "main")].starts_with(&PROLOGUE));
 
-    // sete al becomes setne al in the comparison with the marker.
+    // The byte count adds each sixteen-byte group's matches before the
+    // scalar loop counts the tail: movdqu, pcmpeqb, pmovmskb, popcnt.
     let tally = reported_function(&report, "tally");
+    let group = [0x66, 0x0f, 0x74, 0xc1, 0x66, 0x0f, 0xd7, 0xc0, 0xf3, 0x0f, 0xb8, 0xc0];
+    assert!(image[tally.clone()].windows(group.len()).any(|window| window == group));
+    // add r9, 16 becomes add r9, 15, which counts one byte of each group twice.
+    let advance = [0x49, 0x83, 0xc1, 0x10];
+    let overlapped = replace_in(&image, tally.clone(), &advance, &[0x49, 0x83, 0xc1, 0x0f]);
+    reject_scope(&package, &overlapped, &[], "return or trap differs from the typed core");
+    // Another vector operand does not decode.
+    let compare = [0x66, 0x0f, 0x74, 0xc1];
+    let swapped = replace_in(&image, tally.clone(), &compare, &[0x66, 0x0f, 0x74, 0xc0]);
+    reject_scope(&package, &swapped, &[], "unsupported amd64 opcode");
+
+    // sete al becomes setne al in the comparison with the marker.
     let equal = [0x40, 0x0f, 0x94, 0xc0];
     let changed = replace_in(&image, tally.clone(), &equal, &[0x40, 0x0f, 0x95, 0xc0]);
     reject_scope(&package, &changed, &[], "return or trap differs from the typed core");

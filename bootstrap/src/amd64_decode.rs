@@ -107,10 +107,56 @@ pub(crate) enum Kind {
     /// A no-operation, with the displacement of the long form.
     Nop(i64),
     ClearDirection,
+    /// An instruction of the byte count groups of a register leaf.
+    Vector(Vector),
     /// REP STOS with elements of `width` bits.
     RepeatStore { width: u8 },
     /// REP MOVS with elements of `width` bits.
     RepeatMove { width: u8 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The SSE2 instructions that count the bytes of a group equal to a marker.
+/// XMM1 holds the marker in every byte and XMM0 the group.
+pub(crate) enum Vector {
+    /// movd xmm1, r32
+    Marker(u8),
+    /// punpcklbw xmm1, xmm1
+    Unpack,
+    /// pshuflw xmm1, xmm1, 0
+    ShuffleLow,
+    /// pshufd xmm1, xmm1, 0
+    ShuffleAll,
+    /// movdqu xmm0, [base + index]
+    Load { base: u8, index: u8 },
+    /// pcmpeqb xmm0, xmm1
+    Compare,
+    /// pmovmskb eax, xmm0
+    Mask,
+    /// popcnt eax, eax
+    Count,
+}
+
+fn decode_vector(bytes: &[u8]) -> Option<(Vector, usize)> {
+    Some(match *bytes {
+        [0x66, 0x0f, 0x6e, modrm @ 0xc8..=0xcf, ..] => (Vector::Marker(modrm & 7), 4),
+        [0x66, 0x41, 0x0f, 0x6e, modrm @ 0xc8..=0xcf, ..] => (Vector::Marker(8 | modrm & 7), 5),
+        [0x66, 0x0f, 0x60, 0xc9, ..] => (Vector::Unpack, 4),
+        [0xf2, 0x0f, 0x70, 0xc9, 0, ..] => (Vector::ShuffleLow, 5),
+        [0x66, 0x0f, 0x70, 0xc9, 0, ..] => (Vector::ShuffleAll, 5),
+        [0xf3, 0x0f, 0x6f, 0x04, sib @ 0x00..=0x3f, ..] if sib & 7 != 5 && sib >> 3 != 4 => {
+            (Vector::Load { base: sib & 7, index: sib >> 3 }, 5)
+        }
+        [0xf3, rex @ 0x41..=0x43, 0x0f, 0x6f, 0x04, sib @ 0x00..=0x3f, ..]
+            if (sib & 7 != 5 || rex & 1 == 0) && (sib >> 3 != 4 || rex & 2 != 0) && sib & 7 != 5 =>
+        {
+            (Vector::Load { base: (rex & 1) << 3 | sib & 7, index: (rex & 2) << 2 | sib >> 3 }, 6)
+        }
+        [0x66, 0x0f, 0x74, 0xc1, ..] => (Vector::Compare, 4),
+        [0x66, 0x0f, 0xd7, 0xc0, ..] => (Vector::Mask, 4),
+        [0xf3, 0x0f, 0xb8, 0xc0, ..] => (Vector::Count, 4),
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,6 +263,9 @@ const GROUP_ONE: [Binary; 8] = [
 /// Decode the instruction at `pc` in `text`. Branch targets are text offsets.
 pub(crate) fn decode(text: &[u8], pc: usize) -> Check<Instruction> {
     let mut cursor = Cursor { bytes: text.get(pc..).ok_or("amd64 pc leaves the text")?, at: 0 };
+    if let Some((vector, length)) = decode_vector(cursor.bytes) {
+        return Ok(Instruction { kind: Kind::Vector(vector), length });
+    }
     let mut prefix = Prefix::default();
     let mut opcode = cursor.byte()?;
     loop {
