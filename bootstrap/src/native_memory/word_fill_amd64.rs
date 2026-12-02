@@ -19,7 +19,7 @@ use crate::{
     ir::Program,
     native_validate::{
         MAX_STEPS,
-        amd64::{Machine, Next, Value, advance, decode},
+        amd64::{Machine, Next, REGISTER_CELL, Value, advance, decode},
     },
     verify_image::LinkedFunctions,
 };
@@ -300,6 +300,7 @@ fn same_value(path: &Path, actual: &Value, expected: &Value) -> Check<bool> {
         (Value::Frame(a), Value::Frame(b)) => Ok(a == b),
         (Value::CallerFrame, Value::CallerFrame)
         | (Value::ReturnAddress, Value::ReturnAddress) => Ok(true),
+        (Value::Saved(a), Value::Saved(b)) => Ok(a == b),
         _ => Ok(false),
     }
 }
@@ -316,11 +317,11 @@ pub(super) fn same_frame(machine: &Machine, expected: &Machine, skipped: &[i64])
     {
         return Ok(false);
     }
-    for (&slot, value) in &expected.stack {
+    for (slot, value) in expected.cells() {
         if skipped.contains(&slot) {
             continue;
         }
-        let Some(actual) = machine.stack.get(&slot) else {
+        let Some(actual) = machine.cell(slot) else {
             return Ok(false);
         };
         if !same_value(&machine.path, actual, value)? {
@@ -390,12 +391,11 @@ fn prove_loop(
     // The index is the one local that the entry segment sets to zero.
     let zeroed: Vec<_> = state
         .machine
-        .stack
-        .iter()
-        .filter(|&(&slot, value)| {
-            slot < 0 && matches!(value, Value::Word(word) if *word == number(0))
+        .cells()
+        .filter(|&(slot, value)| {
+            (slot < 0 || slot >= REGISTER_CELL) && matches!(value, Value::Word(word) if *word == number(0))
         })
-        .map(|(&slot, _)| slot)
+        .map(|(slot, _)| slot)
         .collect();
     let [index] = zeroed.as_slice() else {
         return Err("word fill entry does not start at index zero".into());
@@ -404,13 +404,8 @@ fn prove_loop(
     assumed.path = invariant;
     // Treat previous-iteration temporaries as unknown. Any read before a
     // write must use a frame slot established at the cutpoint.
-    for (register, value) in assumed.registers.iter_mut().enumerate() {
-        if register != usize::from(RBP) {
-            *value = Value::Undefined;
-        }
-    }
-    assumed.stack.insert(*index, Value::Word(words.index.clone()));
-    assumed.flags = None;
+    assumed.forget_temporaries();
+    assumed.set_cell(*index, Value::Word(words.index.clone()));
     let iterations = trace(
         body,
         words,
@@ -426,7 +421,7 @@ fn prove_loop(
             Exit::Head => {
                 words.in_bounds(machine)?;
                 let next = words.index.clone().add(number(1))?;
-                let advanced = match machine.stack.get(index) {
+                let advanced = match machine.cell(*index) {
                     Some(value) => matches_word(machine, value, &next)?,
                     None => false,
                 };

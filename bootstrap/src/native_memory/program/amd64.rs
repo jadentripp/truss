@@ -17,7 +17,7 @@ use std::{
 use crate::{
     macho_amd64::Lowering,
     amd64_decode::{
-        Binary, Count, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDI, RDX, RSI, RSP, Shift,
+        Binary, Count, Instruction, Kind, Memory, PRESERVED, Place, RAX, RBP, RCX, RDI, RDX, RSI, RSP, Shift,
         Source, Unary, Vector,
     },
     darwin_amd64::Adapter,
@@ -195,6 +195,9 @@ impl Frame {
         let mut registers = [const { Register::Uninitialized }; 16];
         registers[usize::from(RSP)] = Register::Address(-8);
         registers[usize::from(RBP)] = Register::CallerFrame;
+        for register in PRESERVED {
+            registers[usize::from(register)] = Register::CalleeSaved(register);
+        }
         Self {
             serial,
             base,
@@ -528,6 +531,10 @@ impl Interpreter<'_> {
                             Register::ReturnAddress
                         )
                         || !matches!(frame.registers[usize::from(RBP)], Register::CallerFrame)
+                        || !PRESERVED.iter().all(|&register| {
+                            matches!(frame.registers[usize::from(register)],
+                                Register::CalleeSaved(saved) if saved == register)
+                        })
                     {
                         return Err(
                             "native return fails to restore its frame and return address".into(),
@@ -2015,7 +2022,10 @@ fn through(register: u8) -> Memory {
 // The private convention preserves only the stack and frame pointers.
 fn finish_call(frame: &mut Frame) {
     for (register, value) in frame.registers.iter_mut().enumerate() {
-        if register != usize::from(RSP) && register != usize::from(RBP) {
+        if register != usize::from(RSP)
+            && register != usize::from(RBP)
+            && !PRESERVED.iter().any(|&preserved| usize::from(preserved) == register)
+        {
             *value = Register::Uninitialized;
         }
     }

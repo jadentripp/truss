@@ -645,6 +645,9 @@ mod tests {
 
 /// Whether control that reaches this offset traps at once. Text is immutable,
 /// so a branch to such an offset traps wherever the offset lies.
+/// RBX and R12 through R15, which every convention of the image preserves.
+pub(crate) const PRESERVED: [u8; 5] = [3, 12, 13, 14, 15];
+
 pub(crate) fn traps_at(text: &[u8], at: usize) -> bool {
     text.get(at..at.saturating_add(2)) == Some(&[0x0f, 0x0b])
 }

@@ -19,8 +19,8 @@ use super::{
 };
 use crate::{
     amd64_decode::{
-        Binary, Count, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDX, RSP, Shift, Source,
-        Unary,
+        Binary, Count, Instruction, Kind, Memory, PRESERVED, Place, RAX, RBP, RCX, RDX, RSP, Shift,
+        Source, Unary,
     },
     ir::{Function, Ty},
     linear::Linear,
@@ -40,6 +40,9 @@ pub(super) enum Value {
     ShiftedLeft(Linear, u8),
     CallerFrame,
     ReturnAddress,
+    // The caller's value of a preserved register, which the function may
+    // save and must restore.
+    Saved(u8),
     // The frame pointer, as an offset from the stack pointer at entry.
     Frame(i64),
     // An address at a constant offset from a borrowed record.
@@ -317,6 +320,53 @@ fn arithmetic(
         .collect())
 }
 
+/// A cell of loop state is a frame slot, by its offset, or a preserved
+/// register, by its number above this base.
+pub(super) const REGISTER_CELL: i64 = 1 << 32;
+
+impl Machine {
+    /// Each frame slot and preserved register with its value.
+    pub(super) fn cells(&self) -> impl Iterator<Item = (i64, &Value)> {
+        self.stack.iter().map(|(&slot, value)| (slot, value)).chain(
+            PRESERVED
+                .iter()
+                .map(|&register| (REGISTER_CELL + i64::from(register), &self.registers[usize::from(register)]))
+                .filter(|(_, value)| !matches!(value, Value::Undefined)),
+        )
+    }
+
+    pub(super) fn cell(&self, cell: i64) -> Option<&Value> {
+        match u8::try_from(cell - REGISTER_CELL) {
+            Ok(register) if PRESERVED.contains(&register) => Some(&self.registers[usize::from(register)]),
+            _ => self.stack.get(&cell),
+        }
+    }
+
+    pub(super) fn set_cell(&mut self, cell: i64, value: Value) {
+        match u8::try_from(cell - REGISTER_CELL) {
+            Ok(register) if PRESERVED.contains(&register) => self.registers[usize::from(register)] = value,
+            _ => {
+                self.stack.insert(cell, value);
+            }
+        }
+    }
+
+    /// Forget every register that a cutpoint does not keep as loop state.
+    /// A preserved register that the frame has saved and no local occupies
+    /// yet is also unknown: an iteration may assign it, and a return must
+    /// restore it from its frame slot.
+    pub(super) fn forget_temporaries(&mut self) {
+        for register in 0..16 {
+            let saved = matches!(self.registers[usize::from(register)], Value::Saved(_))
+                && self.stack.values().any(|value| matches!(value, Value::Saved(slot) if *slot == register));
+            if register != RBP && (!PRESERVED.contains(&register) || saved) {
+                self.registers[usize::from(register)] = Value::Undefined;
+            }
+        }
+        self.flags = None;
+    }
+}
+
 // The offset of an argument word from the lowest one.
 fn argument_offset(lowering: Lowering, word: usize, words: usize) -> i64 {
     match lowering {
@@ -340,6 +390,9 @@ impl Machine {
             lowering,
         };
         state.registers[usize::from(RBP)] = Value::CallerFrame;
+        for register in PRESERVED {
+            state.registers[usize::from(register)] = Value::Saved(register);
+        }
         let words = arguments.len();
         for (index, value) in arguments.into_iter().enumerate() {
             state.stack.insert(8 + argument_offset(lowering, index, words), value);
@@ -352,6 +405,9 @@ impl Machine {
         self.sp == 0
             && matches!(self.stack.get(&0), Some(Value::ReturnAddress))
             && matches!(self.registers[usize::from(RBP)], Value::CallerFrame)
+            && PRESERVED.iter().all(|&register| {
+                matches!(self.registers[usize::from(register)], Value::Saved(saved) if saved == register)
+            })
     }
 
     /// The argument word of a call that the frame is about to make.
@@ -372,7 +428,7 @@ impl Machine {
     /// Discard everything that the private convention does not preserve.
     pub(super) fn finish_call(&mut self) {
         for register in 0..16 {
-            if register != RSP && register != RBP {
+            if register != RSP && register != RBP && !PRESERVED.contains(&register) {
                 self.registers[usize::from(register)] = Value::Undefined;
             }
         }

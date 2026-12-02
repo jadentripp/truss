@@ -1788,3 +1788,40 @@ fn amd64_macos_self_hosted_loop_leaves_run_in_registers() {
     let shifted = replace_in(&image, fill, &store, &[0x44, 0x89, 0x14, 0x50]);
     assert!(!verify_scope(&package, &shifted, &[]).status.success());
 }
+
+// The x86-64 macOS lowering keeps the most used scalar locals of a framed
+// loop function in preserved registers, as the ARM64 lowering does. The
+// function saves each register in its frame and restores it before it
+// returns, and the loop models find their state in those registers.
+#[test]
+fn amd64_macos_self_hosted_framed_loops_keep_locals_in_preserved_registers() {
+    let fixture = Fixture::new();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let package = fixture.0.join("clear-words");
+    fs::create_dir(&package).unwrap();
+    for file in ["main.truss", "package.truss"] {
+        fs::copy(checkout.join("tests/fixtures/clear-words").join(file), package.join(file)).unwrap();
+    }
+    success(truss("lock", &package).arg("--offline"));
+    let image = self_hosted_build(&fixture, &package, "clear-words");
+    let report = function_claim(&package, &image, "clear_words").unwrap();
+    assert!(report.contains("scope symbolic-length UInt64 slice fill"), "{report}");
+    let body = claimed_function(&report, "clear_words");
+    assert!(image[body.clone()].starts_with(&PROLOGUE));
+    // mov [rbp + disp32], rbx saves the register, and pop rbx; add rsp, 8
+    // stores the loop index in it.
+    let save = [0x48, 0x89, 0x9d];
+    let store = [0x5b, 0x48, 0x83, 0xc4, 0x08];
+    let restore = [0x48, 0x8b, 0x9d];
+    for sequence in [&save[..], &store[..], &restore[..]] {
+        assert!(image[body.clone()].windows(sequence.len()).any(|window| window == sequence));
+    }
+    assert!(scope_report(&package, &image, &[]).starts_with("verified main"));
+
+    // Without the restore, the function returns with the caller's RBX lost.
+    let at = body.clone().rev().find(|&at| image[at..].starts_with(&restore)).unwrap();
+    let mut lost = image.clone();
+    lost[at..at + 7].copy_from_slice(&[0x0f, 0x1f, 0x80, 0, 0, 0, 0]); // a seven-byte nop
+    assert!(function_claim(&package, &lost, "clear_words").is_err());
+    reject_scope(&package, &lost, &[], "native return fails to restore its frame and return address");
+}

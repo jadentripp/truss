@@ -41,6 +41,8 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
     let mutable locals: UnsignedWord = 0
     let mutable previous: UnsignedWord = 0
     let mutable registers = Amd64RegisterLeaf { end: 0, depth: 0 }
+    let mutable promoted = Amd64FrameRegisters { count: 0, slots: 0 }
+    let mutable frame_locals: UnsignedWord = 0
     let mutable catalog: [UnsignedWord; A64_INLINE_CATALOG_WORDS] = [0; A64_INLINE_CATALOG_WORDS]
     let rotate_count = amd64_rotate_catalog(&words[0..length], &mutable catalog, profile)
     let mutable at: UnsignedWord = 0
@@ -83,7 +85,10 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
                 if at != 0 and previous != 2 and previous != 13 and previous != NATIVE_PROVIDER_STUB { return invalid }
                 if at != 0 and words[at - 4] == 7 { amd64_put(&mutable no_output, &mutable out, 2, AMD64_UD2) }
                 entries = entries + 1
-                locals = second
+                promoted = if at < registers.end { Amd64FrameRegisters { count: 0, slots: 0 } }
+                    else { amd64_frame_register_plan(&words[0..length], at, profile) }
+                frame_locals = second
+                locals = second + promoted.count
             }
             if operation == 10 { calls = calls + 1 }
             if operation == 1 or operation == 10 {
@@ -122,6 +127,9 @@ function amd64_measure_host(words: &Slice<UnsignedWord>, length: UnsignedWord, h
                 let emitted = if at < registers.end {
                     amd64_leaf_record(&mutable no_output, &mutable out, &mutable registers, operation, first, second,
                         if span != 0 { 0 } else { third })
+                } else if promoted.count != 0 and amd64_frame_register_record(&mutable no_output, &mutable out,
+                    &promoted, operation, first, second, if operation == 2 { frame_locals } else { third }) {
+                    true
                 } else {
                     amd64_emit_record(&mutable no_output, &mutable out, operation, first, second,
                         if span != 0 { 0 } else { third }, locals)
@@ -169,6 +177,8 @@ function amd64_encode(
     let mutable branch: UnsignedWord = 0
     let mutable locals: UnsignedWord = 0
     let mutable registers = Amd64RegisterLeaf { end: 0, depth: 0 }
+    let mutable promoted = Amd64FrameRegisters { count: 0, slots: 0 }
+    let mutable frame_locals: UnsignedWord = 0
     let mutable catalog: [UnsignedWord; A64_INLINE_CATALOG_WORDS] = [0; A64_INLINE_CATALOG_WORDS]
     let rotate_count = amd64_rotate_catalog(words, &mutable catalog, profile)
     while at < words.len {
@@ -206,7 +216,10 @@ function amd64_encode(
                 functions[first] = out.position + 1
                 entries[entry] = out.position
                 entry = entry + 1
-                locals = second
+                promoted = if at < registers.end { Amd64FrameRegisters { count: 0, slots: 0 } }
+                    else { amd64_frame_register_plan(words, at, profile) }
+                frame_locals = second
+                locals = second + promoted.count
             }
             if operation == 7 {
                 if labels[first] != 0 { return false }
@@ -243,6 +256,9 @@ function amd64_encode(
                 let emitted = if at < registers.end {
                     amd64_leaf_record(code, &mutable out, &mutable registers, operation, first, second,
                         if span != 0 { 0 } else { third })
+                } else if promoted.count != 0 and amd64_frame_register_record(code, &mutable out,
+                    &promoted, operation, first, second, if operation == 2 { frame_locals } else { third }) {
+                    true
                 } else {
                     amd64_emit_record(code, &mutable out, operation, first, second,
                         if span != 0 { 0 } else { third }, locals)

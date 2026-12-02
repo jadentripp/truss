@@ -1,0 +1,172 @@
+// Copyright Bret Taylor
+
+// Keep the most used scalar local slots of a framed loop function in the
+// registers that every convention preserves on x86-64 macOS, as the ARM64
+// lowering keeps them in its saved registers. The function saves each such
+// register in a frame slot beyond its locals and restores it before it
+// returns. Operands stay in their stack slots, so calls and host sites keep
+// their instructions. The Linux lowering keeps every local in its frame.
+const AMD64_FRAME_REGISTERS: UnsignedWord = 5
+const AMD64_FRAME_REGISTER_SLOT_BITS: UnsignedWord = 12
+const AMD64_FRAME_REGISTER_SLOTS: UnsignedWord = 4095
+const AMD64_FRAME_LOOP_WEIGHT: UnsignedWord = 8
+
+// Each register's local slot plus one, twelve bits apiece from the low end.
+record Amd64FrameRegisters { count: UnsignedWord, slots: UnsignedWord }
+
+function amd64_frame_register_number(ordinal: UnsignedWord) -> UnsignedWord {
+    let registers: [UnsignedWord; AMD64_FRAME_REGISTERS] = [3, 12, 13, 14, 15] // RBX and R12 through R15
+    registers[ordinal]
+}
+
+function amd64_frame_register_slot(plan: &Amd64FrameRegisters, ordinal: UnsignedWord)
+    -> UnsignedWord effects { read(plan) } {
+    bitwise_and(shift_right(plan.slots, AMD64_FRAME_REGISTER_SLOT_BITS * ordinal), AMD64_FRAME_REGISTER_SLOTS)
+}
+
+// The ordinal of the register that holds a slot, or the register count.
+function amd64_frame_register_of(plan: &Amd64FrameRegisters, slot: UnsignedWord)
+    -> UnsignedWord effects { read(plan) } {
+    let mutable ordinal: UnsignedWord = 0
+    while ordinal < plan.count {
+        if amd64_frame_register_slot(plan, ordinal) == slot + 1 { return ordinal }
+        ordinal = ordinal + 1
+    }
+    AMD64_FRAME_REGISTERS
+}
+
+// How often the records of [body, end) load or store a slot, with accesses
+// in a loop counted several times.
+function amd64_frame_slot_weight(
+    words: &Slice<UnsignedWord>, body: UnsignedWord, end: UnsignedWord, slot: UnsignedWord,
+) -> UnsignedWord effects { read(words) } {
+    let mutable weight: UnsignedWord = 0
+    let mutable at = body
+    while at < end {
+        if (words[at] == 4 or words[at] == 5) and words[at + 1] == slot {
+            // A later branch back to a label at or before this record encloses it.
+            let mutable looped = false
+            let mutable branch = at + 4
+            while branch < end and looped == false {
+                let operation = words[branch]
+                if operation == 8 or operation == 9 or operation == 14 {
+                    let header = a64_frame_loop_header(words, body, branch)
+                    looped = header <= at
+                }
+                branch = branch + 4
+            }
+            weight = weight + (if looped { AMD64_FRAME_LOOP_WEIGHT } else { 1 })
+        }
+        at = at + 4
+    }
+    weight
+}
+
+// Choose the registers of the framed function whose record is at `start`.
+// Every record must be a scalar operation that names a local only to load
+// or store it whole, and the function must contain a loop.
+function amd64_frame_register_plan(words: &Slice<UnsignedWord>, start: UnsignedWord, profile: UnsignedWord)
+    -> Amd64FrameRegisters effects { read(words) } {
+    let none = Amd64FrameRegisters { count: 0, slots: 0 }
+    if profile != AMD64_DARWIN_PROFILE or words[start] != 1 { return none }
+    let locals = words[start + 2]
+    if locals == 0 or locals >= AMD64_FRAME_REGISTER_SLOTS or words[start + 3] >= NATIVE_INDIRECT_RESULT {
+        return none
+    }
+    let body = start + 4
+    let mutable end = body
+    let mutable loop_found = false
+    while end < words.len and words[end] != 1 {
+        let operation = words[end]
+        if operation != 7 and a64_frame_register_operand(operation, words[end + 1], words[end + 2], words[end + 3]) == false {
+            return none
+        }
+        if (operation == 4 or operation == 5) and words[end + 1] >= locals { return none }
+        if (operation == 8 or operation == 9 or operation == 14)
+            and a64_frame_loop_header(words, body, end) < end { loop_found = true }
+        end = end + 4
+    }
+    if loop_found == false { return none }
+    let mutable plan = none
+    while plan.count < AMD64_FRAME_REGISTERS {
+        let mutable chosen = locals
+        let mutable best: UnsignedWord = 1
+        let mutable slot: UnsignedWord = 0
+        while slot < locals {
+            if amd64_frame_register_of(&plan, slot) == AMD64_FRAME_REGISTERS {
+                let weight = amd64_frame_slot_weight(words, body, end, slot)
+                if weight > best {
+                    best = weight
+                    chosen = slot
+                }
+            }
+            slot = slot + 1
+        }
+        if chosen == locals { return plan }
+        plan.slots = plan.slots + shift_left(chosen + 1, AMD64_FRAME_REGISTER_SLOT_BITS * plan.count)
+        plan.count = plan.count + 1
+    }
+    plan
+}
+
+// mov between a preserved register and [rbp + disp32].
+function amd64_frame_register_slot_move(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder,
+    load: Bool, register: UnsignedWord, slot: UnsignedWord,
+) -> () effects { write(code), read(out), write(out) } {
+    amd64_put(code, out, 1, if register >= 8 { 76 } else { 72 })
+    amd64_put(code, out, 1, if load { 139 } else { 137 })
+    amd64_put(code, out, 1, 133 + 8 * (register modulo 8))
+    amd64_put(code, out, 4, amd64_local_offset(slot))
+}
+
+function amd64_frame_register_push(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, register: UnsignedWord)
+    -> () effects { write(code), read(out), write(out) } {
+    amd64_put(code, out, 4, 149717832) // sub rsp, 8
+    if register >= 8 { amd64_put(code, out, 1, 65) }
+    amd64_put(code, out, 1, 80 + register modulo 8) // push register
+}
+
+function amd64_frame_register_pop(code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, register: UnsignedWord)
+    -> () effects { write(code), read(out), write(out) } {
+    if register >= 8 { amd64_put(code, out, 1, 65) }
+    amd64_put(code, out, 1, 88 + register modulo 8) // pop register
+    amd64_put(code, out, 4, 147096392) // add rsp, 8
+}
+
+// Emit the records that a plan changes: the function entry and the loads
+// and stores of its slots. A return restores the registers and then takes
+// the ordinary path, as every other record does.
+function amd64_frame_register_record(
+    code: &mutable Slice<UInt8>, out: &mutable Amd64Encoder, plan: &Amd64FrameRegisters,
+    operation: UnsignedWord, first: UnsignedWord, second: UnsignedWord, third: UnsignedWord,
+) -> Bool effects { write(code), read(out), write(out), read(plan) } {
+    if operation == 1 {
+        // The saved registers take the frame slots after the locals.
+        amd64_function(code, out, second + plan.count, third)
+        let mutable ordinal: UnsignedWord = 0
+        while ordinal < plan.count {
+            let register = amd64_frame_register_number(ordinal)
+            amd64_frame_register_slot_move(code, out, false, register, second + ordinal)
+            let slot = amd64_frame_register_slot(plan, ordinal) - 1
+            if slot < third { amd64_frame_register_slot_move(code, out, true, register, slot) }
+            ordinal = ordinal + 1
+        }
+        return true
+    }
+    if operation == 2 {
+        let locals = third
+        let mutable ordinal: UnsignedWord = 0
+        while ordinal < plan.count {
+            amd64_frame_register_slot_move(code, out, true, amd64_frame_register_number(ordinal), locals + ordinal)
+            ordinal = ordinal + 1
+        }
+        return false
+    }
+    if operation != 4 and operation != 5 { return false }
+    let ordinal = amd64_frame_register_of(plan, first)
+    if ordinal == AMD64_FRAME_REGISTERS { return false }
+    let register = amd64_frame_register_number(ordinal)
+    if operation == 4 { amd64_frame_register_push(code, out, register) }
+    else { amd64_frame_register_pop(code, out, register) }
+    true
+}

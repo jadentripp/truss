@@ -16,12 +16,12 @@ use super::{
     word_fill_amd64::same_frame,
 };
 use crate::{
-    amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RBP, RDX, Source},
+    amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RDX, Source},
     core_derivation,
     ir::Program,
     native_validate::{
         MAX_STEPS,
-        amd64::{Machine, Next, Value, advance, decode},
+        amd64::{Machine, Next, REGISTER_CELL, Value, advance, decode},
     },
     verify_image::LinkedFunctions,
 };
@@ -212,12 +212,11 @@ fn trace(
 // The one local frame slot that holds a constant after the entry segment.
 fn constant_slot(machine: &Machine, constant: i128) -> Check<i64> {
     let slots: Vec<_> = machine
-        .stack
-        .iter()
-        .filter(|&(&slot, value)| {
-            slot < 0 && matches!(value, Value::Word(word) if *word == number(constant))
+        .cells()
+        .filter(|&(slot, value)| {
+            (slot < 0 || slot >= REGISTER_CELL) && matches!(value, Value::Word(word) if *word == number(constant))
         })
-        .map(|(&slot, _)| slot)
+        .map(|(slot, _)| slot)
         .collect();
     match slots.as_slice() {
         [slot] => Ok(*slot),
@@ -311,14 +310,9 @@ pub(crate) fn verify(
     assumed.path = invariant;
     // Treat previous-iteration temporaries as unknown. Any read before a
     // write must use a frame slot established at the cutpoint.
-    for (register, value) in assumed.registers.iter_mut().enumerate() {
-        if register != usize::from(RBP) {
-            *value = Value::Undefined;
-        }
-    }
-    assumed.stack.insert(hash_slot, Value::Word(fold.hash.clone()));
-    assumed.stack.insert(index_slot, Value::Word(fold.index.clone()));
-    assumed.flags = None;
+    assumed.forget_temporaries();
+    assumed.set_cell(hash_slot, Value::Word(fold.hash.clone()));
+    assumed.set_cell(index_slot, Value::Word(fold.index.clone()));
     let iterations = trace(
         &instructions,
         &index,
@@ -328,7 +322,7 @@ pub(crate) fn verify(
         head,
         &mut budget,
     )?;
-    let slot = |machine: &Machine, slot: i64, expected: &Linear| match machine.stack.get(&slot) {
+    let slot = |machine: &Machine, slot: i64, expected: &Linear| match machine.cell(slot) {
         Some(Value::Word(value)) => equal(&machine.path, value, expected),
         _ => Ok(false),
     };

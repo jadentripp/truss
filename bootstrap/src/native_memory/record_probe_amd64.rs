@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     macho_amd64::Lowering,
-    amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RBP, RCX, RDX, Source},
+    amd64_decode::{Binary, Instruction, Kind, Memory, Place, RAX, RCX, RDX, Source},
     ir::Program,
     native_validate::{
         MAX_STEPS,
@@ -351,7 +351,7 @@ fn check_step(
                     let wraps = equal(path, &next, &probe.length)?;
                     let expected = if wraps { number(0) } else { next.clone() };
                     let step = probe.remaining.clone().sub(number(1))?;
-                    let slot = |slot: i64, expected: &Linear| match machine.stack.get(&slot) {
+                    let slot = |slot: i64, expected: &Linear| match machine.cell(slot) {
                         Some(value) => holds(machine, value, expected),
                         None => Ok(false),
                     };
@@ -503,12 +503,7 @@ pub(crate) fn verify(
 
     // One step from the entry state changes exactly the two loop slots.
     let mut discovery = at_head.machine.clone();
-    for (register, value) in discovery.registers.iter_mut().enumerate() {
-        if register != usize::from(RBP) {
-            *value = Value::Undefined;
-        }
-    }
-    discovery.flags = None;
+    discovery.forget_temporaries();
     let steps = trace(&instructions, &index, &first, discovery.clone(), head, head, &mut budget)?;
     check_step(&first, &steps, None)?;
     let mut changed = BTreeMap::new();
@@ -516,8 +511,8 @@ pub(crate) fn verify(
         if *exit != Exit::Head {
             continue;
         }
-        for (&slot, before) in &discovery.stack {
-            let same = match (state.machine.stack.get(&slot), before) {
+        for (slot, before) in discovery.cells() {
+            let same = match (state.machine.cell(slot), before) {
                 (Some(Value::Word(after)), Value::Word(before)) => {
                     equal(&state.machine.path, after, before)?
                 }
@@ -557,8 +552,8 @@ pub(crate) fn verify(
     let probe = symbols(position.clone(), remaining.clone(), &mut invariant)?;
     let mut assumed = discovery;
     assumed.path = invariant;
-    assumed.stack.insert(position_slot, Value::Word(position));
-    assumed.stack.insert(remaining_slot, Value::Word(remaining));
+    assumed.set_cell(position_slot, Value::Word(position));
+    assumed.set_cell(remaining_slot, Value::Word(remaining));
     let iterations = trace(&instructions, &index, &probe, assumed.clone(), head, head, &mut budget)?;
     check_step(
         &probe,
