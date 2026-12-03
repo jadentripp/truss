@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>Last Light</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
+  #view { position: fixed; left: 50%; top: 50%; width: 1280px; height: 960px; transform-origin: center; pointer-events: none; }
+  .line { position: absolute; font-family: "HelveticaNeue-CondensedBold", "Helvetica Neue", "Arial Narrow", sans-serif; font-weight: 700; font-stretch: condensed; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+  .bar { position: absolute; }
+  #status { position: fixed; left: 0; right: 0; bottom: 12%; text-align: center; color: #ddd; font: 600 18px -apple-system, "Helvetica Neue", sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; padding: 0 24px; }
+  #turn { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000; color: #ddd; font: 600 22px -apple-system, "Helvetica Neue", sans-serif; z-index: 5; }
+  @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
+  #touch { position: fixed; inset: 0; display: none; }
+  @media (pointer: coarse) { #touch { display: block; } }
+  #stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 2px solid #fff5; background: #fff1; display: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #fff6; }
+  .button { position: absolute; border-radius: 50%; border: 2px solid #fff6; background: #0005; color: #fff; display: flex; align-items: center; justify-content: center; font: 700 13px -apple-system, "Helvetica Neue", sans-serif; letter-spacing: 0.06em; }
+  .button.down { background: #fff4; }
+  #fire { right: max(28px, env(safe-area-inset-right)); bottom: 26px; width: 96px; height: 96px; border-color: #f66a; }
+  #reload { right: calc(max(28px, env(safe-area-inset-right)) + 112px); bottom: 20px; width: 62px; height: 62px; }
+  #use { right: calc(max(28px, env(safe-area-inset-right)) + 86px); bottom: 100px; width: 62px; height: 62px; }
+  #next { right: calc(max(28px, env(safe-area-inset-right)) + 8px); bottom: 136px; width: 54px; height: 54px; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="view"></div>
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <div class="button" id="next">SWAP</div>
+  <div class="button" id="use">BUY</div>
+  <div class="button" id="reload">RELOAD</div>
+  <div class="button" id="fire">FIRE</div>
+</div>
+<div id="status">Starting</div>
+<div id="turn">Turn your phone sideways to play</div>
+<script type="module">
+import { run } from './truss.js';
+
+const view = document.getElementById('view');
+const fit = () => {
+  // The display is laid out on a view of 1280 by 960, scaled to the height.
+  const scale = innerHeight / 960;
+  view.style.transform = `translate(-50%, -50%) scale(${scale})`;
+};
+addEventListener('resize', fit);
+fit();
+
+const controls = ({ input, press, release, wake, KEY }) => {
+  const touch = document.getElementById('touch');
+  const stick = document.getElementById('stick');
+  const knob = document.getElementById('knob');
+  const roles = new Map();
+  const buttons = { fire: KEY.fire, reload: KEY.reload, use: KEY.use, next: KEY.next };
+  const begin = (event) => {
+    wake();
+    for (const point of event.changedTouches) {
+      const button = point.target.closest?.('.button');
+      if (button) {
+        press(buttons[button.id]);
+        button.classList.add('down');
+        // A finger on the fire button also aims as it drags.
+        roles.set(point.identifier, { kind: 'button', button, x: point.clientX, y: point.clientY, aims: button.id === 'fire' });
+      } else if (!playing) {
+        // A tap anywhere starts a game from the title or the end.
+        press(KEY.fire);
+        setTimeout(() => release(KEY.fire), 80);
+      } else if (point.clientX < innerWidth * 0.45) {
+        roles.set(point.identifier, { kind: 'stick', x: point.clientX, y: point.clientY });
+        Object.assign(stick.style, { display: 'block', left: point.clientX + 'px', top: point.clientY + 'px' });
+        knob.style.transform = '';
+      } else {
+        roles.set(point.identifier, { kind: 'look', x: point.clientX, y: point.clientY });
+      }
+    }
+    event.preventDefault();
+  };
+  const move = (event) => {
+    for (const point of event.changedTouches) {
+      const role = roles.get(point.identifier);
+      if (!role) continue;
+      const dx = point.clientX - role.x, dy = point.clientY - role.y;
+      if (role.kind === 'stick') {
+        const reach = 56, length = Math.hypot(dx, dy), scale = length > reach ? reach / length : 1;
+        knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+        input.strafe = dx * scale / reach;
+        input.forward = -dy * scale / reach;
+      } else if (role.kind === 'look' || role.aims) {
+        input.turn += dx * 1.5;
+        input.tilt += dy * 1.2;
+        role.x = point.clientX;
+        role.y = point.clientY;
+      }
+    }
+    event.preventDefault();
+  };
+  const end = (event) => {
+    for (const point of event.changedTouches) {
+      const role = roles.get(point.identifier);
+      if (!role) continue;
+      if (role.kind === 'stick') {
+        input.forward = 0;
+        input.strafe = 0;
+        stick.style.display = 'none';
+      } else if (role.kind === 'button') {
+        release(buttons[role.button.id]);
+        role.button.classList.remove('down');
+      }
+      roles.delete(point.identifier);
+    }
+    event.preventDefault();
+  };
+  touch.addEventListener('touchstart', begin, { passive: false });
+  touch.addEventListener('touchmove', move, { passive: false });
+  touch.addEventListener('touchend', end, { passive: false });
+  touch.addEventListener('touchcancel', end, { passive: false });
+};
+
+let playing = false;
+const touchScreen = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+run({
+  canvas: document.getElementById('canvas'),
+  hud: view,
+  status: document.getElementById('status'),
+  module: 'game.wasm',
+  shader: 'scene.wgsl',
+  start: 'web_start',
+  frame: 'web_frame',
+  // The sizes of the game's state: words, handles, bytes, and sines.
+  buffers: { words: 160, handles: 72, bytes: 1152, sines: 4096 },
+  quality: new URLSearchParams(location.search).has('quality') ? Number(new URLSearchParams(location.search).get('quality')) : undefined,
+  ready: () => {},
+  // A phone has no keys, so the game's words about keys name the touch
+  // controls, and its text is larger.
+  textScale: touchScreen ? 1.5 : 1,
+  wording: (text) => {
+    if (!touchScreen) return text;
+    if (text === 'PRESS SPACE') return 'TAP TO START';
+    if (text.startsWith('WASD')) return 'LEFT THUMB MOVES      RIGHT THUMB AIMS';
+    if (text.startsWith('E  BUY')) return 'BUTTONS FIRE, RELOAD, BUY, AND SWAP';
+    if (text === 'R  TO RELOAD') return 'RELOAD';
+    return text.replace(/^E   /, 'BUY   ');
+  },
+  demo: new URLSearchParams(location.search).has('demo'),
+  controls,
+  stage: (stage) => {
+    playing = stage === 1;
+  },
+});
+</script>
+</body>
+</html>
